@@ -28,6 +28,7 @@
       <button data-view="home" class="active" title="Accueil"><i data-icon="home" data-size="22"></i><span>Accueil</span></button>
       <button data-view="library" title="Bibliothèque"><i data-icon="library" data-size="22"></i><span>Jeux</span></button>
       <button data-view="stats" title="Stats"><i data-icon="stats" data-size="22"></i><span>Stats</span></button>
+      <button data-view="backlog" title="Backlog"><i data-icon="backlog" data-size="22"></i><span>Backlog</span></button>
       <button data-view="trophies" title="Trophées"><i data-icon="trophy" data-size="22"></i><span>Trophées</span></button>
 
       <div class="rail-spacer"></div>
@@ -129,6 +130,26 @@
           </div>
         </div>
         <p class="muted small note">Temps suivi : Steam, et les jeux des autres plateformes dont Pulse reconnaît le programme. Pulse doit être ouvert ou réduit pendant que tu joues.</p>
+      </section>
+
+      <!-- Backlog -->
+      <section id="view-backlog" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Backlog</h1>
+            <p class="page-sub">Les jeux que tu veux finir, avec les durées de HowLongToBeat</p>
+          </div>
+          <div class="tools">
+            <div class="seg" id="bl-goal" title="Objectif utilisé pour les estimations">
+              <button data-goal="main" class="active">Histoire</button>
+              <button data-goal="plus">+ Extras</button>
+              <button data-goal="full">100 %</button>
+            </div>
+          </div>
+        </div>
+        <div id="bl-summary" class="kpis"></div>
+        <p id="bl-hltb" class="bl-hltb muted small" hidden></p>
+        <div id="bl-board" class="bl-board"></div>
       </section>
 
       <!-- Trophées -->

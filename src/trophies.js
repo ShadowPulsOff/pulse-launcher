@@ -26,6 +26,11 @@ const TROPHIES = [
   { id: 'streak7', cat: 'Séries', icon: '☄', tier: 'argent', name: 'Semaine parfaite', desc: '7 jours de jeu d’affilée', goal: 7, value: s => s.bestStreak, unit: 'j' },
   { id: 'streak30', cat: 'Séries', icon: '🌋', tier: 'platine', name: 'Inarrêtable', desc: '30 jours de jeu d’affilée', goal: 30, value: s => s.bestStreak, unit: 'j' },
 
+  // Backlog
+  { id: 'done1', cat: 'Backlog', icon: '🏁', tier: 'bronze', name: 'Mission accomplie', desc: 'Marque un jeu comme fini', goal: 1, value: s => s.finished },
+  { id: 'done10', cat: 'Backlog', icon: '🎖', tier: 'or', name: 'Finisseur', desc: 'Finis 10 jeux', goal: 10, value: s => s.finished },
+  { id: 'done25', cat: 'Backlog', icon: '💎', tier: 'platine', name: 'Backlog vaincu', desc: 'Finis 25 jeux', goal: 25, value: s => s.finished },
+
   // Secrets
   { id: 'night', cat: 'Secrets', icon: '🦉', tier: 'argent', name: 'Oiseau de nuit', desc: 'Lance un jeu entre minuit et 5 h', goal: 1, value: s => (s.nightOwl ? 1 : 0) },
   { id: 'wheel', cat: 'Secrets', icon: '🎲', tier: 'bronze', name: 'Le destin a parlé', desc: 'Lance un jeu choisi par la roue', goal: 1, value: s => (s.wheelLaunch ? 1 : 0) },
@@ -77,7 +82,8 @@ function trophyProgress(games, st) {
     nightOwl: flags.nightOwl,
     wheelLaunch: flags.wheelLaunch,
     themeChanged: flags.themeChanged,
-    customCovers: st.customCovers || 0
+    customCovers: st.customCovers || 0,
+    finished: games.filter(g => g.status === 'fini').length
   };
   return TROPHIES.map(t => {
     const value = t.value(s) || 0;

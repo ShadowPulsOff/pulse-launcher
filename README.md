@@ -14,7 +14,8 @@ Ensuite Pulse se met à jour tout seul.
 - Détection automatique des jeux de 9 plateformes
 - Accueil, bibliothèque, fiche de jeu avec actus Steam
 - Stats (heures par semaine, top 5, séries, calendrier)
-- 22 trophées Pulse
+- Backlog (En cours / À faire / Fini / Abandonné) avec les durées HowLongToBeat
+- 25 trophées Pulse
 - Roue « À quoi je joue ? »
 - Thèmes (Néon, Rouge, Clair, Perso), fond animé, sons
 - Accueil avec les jeux gratuits Epic et les promos de ta liste de souhaits Steam

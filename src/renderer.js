@@ -554,6 +554,7 @@ async function renderAll() {
   else if (view === 'library') renderLibrary();
   else if (view === 'stats') await renderStats();
   else if (view === 'trophies') await renderTrophies();
+  else if (view === 'backlog') await renderBacklog();
   checkTrophies();
   if (!$('details').hidden && openDetails.current) openDetails(openDetails.current);
 }
@@ -641,7 +642,7 @@ function openDetails(id) {
     actions.append(rm);
   }
 
-  info.append(el('span', `badge static ${g.source}`, SOURCE_LABEL[g.source]), title, facts, actions);
+  info.append(el('span', `badge static ${g.source}`, SOURCE_LABEL[g.source]), title, facts, lifeBox(g), actions);
   body.append(art, info);
 
   // ----- Actus
@@ -722,7 +723,7 @@ function startRename(g, title) {
 function goTo(v) {
   view = v;
   document.querySelectorAll('#nav button[data-view]').forEach(x => x.classList.toggle('active', x.dataset.view === v));
-  for (const name of ['home', 'library', 'stats', 'trophies']) $(`view-${name}`).hidden = view !== name;
+  for (const name of ['home', 'library', 'stats', 'trophies', 'backlog']) $(`view-${name}`).hidden = view !== name;
   renderAll();
 }
 
@@ -1395,6 +1396,211 @@ async function maybeAutoRecap() {
 
 $('open-recap').addEventListener('click', () => openRecap(false));
 $('recap').addEventListener('click', (e) => { if (e.target.id === 'recap') $('recap').hidden = true; });
+
+// =====================================================================
+// Backlog + durées HowLongToBeat
+// =====================================================================
+const STATUS = {
+  'en-cours': 'En cours',
+  'a-faire': 'À faire',
+  fini: 'Fini',
+  abandonne: 'Abandonné'
+};
+const STATUS_ORDER = ['en-cours', 'a-faire', 'fini', 'abandonne'];
+const GOAL_LABEL = { main: 'Histoire', plus: 'Histoire + extras', full: '100 %' };
+let blGoal = store.get('blGoal', 'main');
+let hltbRunning = false;
+let hltbFailed = false;
+
+const fmtH = (h) => (h >= 10 ? `${Math.round(h)} h` : `${String(Math.round(h * 10) / 10).replace('.', ',')} h`);
+function goalHours(g) {
+  const h = g.hltb;
+  if (!h) return 0;
+  return h[blGoal] || h.main || h.plus || h.full || 0;
+}
+const remainingMs = (g) => Math.max(0, goalHours(g) * 3600000 - (g.playtime || 0));
+function progressPct(g) {
+  const t = goalHours(g);
+  return t ? Math.min(100, Math.round(((g.playtime || 0) / (t * 3600000)) * 100)) : null;
+}
+
+async function setGameStatus(g, status) {
+  await window.api.setStatus(g.id, status || null);
+  if (status === 'fini') { Sound.win(); showToast(`🏁 ${g.name} : fini, bravo !`); } else Sound.click();
+  await refresh();
+  if (status && g.hltb === undefined) fetchHltb([g]);
+}
+
+function statusPicker(g) {
+  const wrap = el('div', 'status-pick');
+  for (const s of STATUS_ORDER) {
+    const b = el('button', `sp sp-${s} ${g.status === s ? 'active' : ''}`, STATUS[s]);
+    b.title = g.status === s ? 'Cliquer pour retirer du backlog' : `Marquer comme « ${STATUS[s]} »`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); setGameStatus(g, g.status === s ? null : s); });
+    wrap.append(b);
+  }
+  return wrap;
+}
+
+function hltbPills(g, withAll = false) {
+  const box = el('div', 'hltb');
+  if (g.hltb === undefined) {
+    box.append(el('span', 'muted small', hltbFailed ? 'HowLongToBeat ne répond pas pour l’instant' : 'Recherche des durées…'));
+    return box;
+  }
+  if (g.hltb === null) {
+    box.append(el('span', 'muted small', 'Pas trouvé sur HowLongToBeat'));
+    return box;
+  }
+  for (const k of withAll ? ['main', 'plus', 'full'] : [blGoal]) {
+    const v = g.hltb[k];
+    const pill = el('span', `hl ${k === blGoal ? 'on' : ''}`);
+    pill.append(el('small', null, k === 'main' ? 'Histoire' : k === 'plus' ? '+ Extras' : '100 %'), el('b', null, v ? fmtH(v) : '—'));
+    box.append(pill);
+  }
+  return box;
+}
+
+// Va chercher les durées manquantes (par petits paquets, en arrière-plan)
+async function fetchHltb(list) {
+  const missing = list.filter(g => g.hltb === undefined).slice(0, 25).map(g => ({ id: g.id, name: g.name }));
+  if (!missing.length || hltbRunning) return;
+  if (hltbFailed && Date.now() - (fetchHltb.lastFail || 0) < 60000) return; // on réessaie au plus une fois par minute
+  hltbRunning = true;
+  try {
+    const res = await window.api.hltbFetch(missing);
+    hltbFailed = !!res.failed && !res.done;
+    if (hltbFailed) fetchHltb.lastFail = Date.now();
+    if (res.done) await refresh();
+    else if (hltbFailed && view === 'backlog') renderBacklog();
+  } finally {
+    hltbRunning = false;
+  }
+}
+
+function blCard(g) {
+  const c = el('div', `bl-card ${g.status || 'none'}`);
+  c.draggable = true;
+  const art = makeArt(g);
+  art.classList.add('bl-art');
+  const body = el('div', 'bl-body');
+  body.append(el('div', 'name', g.name));
+
+  const pct = progressPct(g);
+  let metaText;
+  if (g.status === 'fini') metaText = `Fini · ${formatTime(g.playtime)}`;
+  else if (pct !== null && g.status) metaText = `${formatTime(g.playtime)} joué · reste ≈ ${fmtH(remainingMs(g) / 3600000)}`;
+  else metaText = g.playtime ? `${formatTime(g.playtime)} joué` : 'Jamais lancé';
+  body.append(el('div', 'meta', metaText));
+
+  if (pct !== null && (g.status === 'en-cours' || g.status === 'a-faire' || g.status === 'fini')) {
+    const bar = el('div', 'tprog');
+    const f = el('div');
+    f.style.width = `${g.status === 'fini' ? 100 : pct}%`;
+    bar.append(f);
+    body.append(bar);
+  }
+  if (g.status) body.append(hltbPills(g));
+  c.append(art, body);
+
+  c.addEventListener('click', () => openDetails(g.id));
+  c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', g.id); c.classList.add('dragging'); });
+  c.addEventListener('dragend', () => c.classList.remove('dragging'));
+  return c;
+}
+
+async function renderBacklog() {
+  document.querySelectorAll('#bl-goal button').forEach(b => b.classList.toggle('active', b.dataset.goal === blGoal));
+  const list = visible();
+  const st = await window.api.stats();
+
+  // Rythme : moyenne hebdo sur les 4 dernières semaines
+  const daily = st.daily || {};
+  let last28 = 0;
+  const today = new Date();
+  for (let i = 0; i < 28; i++) last28 += Object.values(daily[dayKeyOf(plusDays(today, -i))] || {}).reduce((a, b) => a + b, 0);
+  const pace = last28 / 4;
+
+  const todo = list.filter(g => g.status === 'en-cours' || g.status === 'a-faire');
+  const remaining = todo.reduce((s, g) => s + remainingMs(g), 0);
+  const unknown = todo.filter(g => !goalHours(g)).length;
+  const weeks = pace > 0 ? remaining / pace : null;
+  $('bl-summary').replaceChildren(
+    kpi(String(todo.length), 'jeux à finir'),
+    kpi(remaining ? `≈ ${fmtH(remaining / 3600000)}` : '—', `restantes (${GOAL_LABEL[blGoal].toLowerCase()})${unknown ? ` · ${unknown} sans durée` : ''}`),
+    kpi(weeks ? `≈ ${Math.max(1, Math.ceil(weeks))} sem.` : '—', pace ? `à ton rythme (${formatTime(pace)} par semaine)` : 'joue un peu pour estimer ton rythme'),
+    kpi(String(list.filter(g => g.status === 'fini').length), 'jeux finis')
+  );
+  $('bl-hltb').hidden = !hltbFailed;
+  $('bl-hltb').textContent = 'HowLongToBeat ne répond pas pour l’instant : les durées arriveront à la prochaine tentative.';
+
+  // Colonnes
+  const cols = [...STATUS_ORDER.map(s => ({ key: s, title: STATUS[s], items: list.filter(g => g.status === s) })),
+    { key: null, title: 'Pas classé', items: list.filter(g => !g.status) }];
+  const byLast = (a, b) => (b.lastPlayed - a.lastPlayed) || a.name.localeCompare(b.name);
+  cols[0].items.sort(byLast);
+  cols[1].items.sort((a, b) => (goalHours(a) ? remainingMs(a) : Infinity) - (goalHours(b) ? remainingMs(b) : Infinity) || a.name.localeCompare(b.name));
+  cols[2].items.sort(byLast);
+  cols[3].items.sort(byLast);
+  cols[4].items.sort(byLast);
+
+  $('bl-board').replaceChildren(...cols.map(col => {
+    const box = el('div', `bl-col ${col.key || 'none'}`);
+    const head = el('div', 'bl-col-head');
+    head.append(el('span', `bl-dot ${col.key || 'none'}`), el('h3', null, col.title), el('span', 'bl-count', String(col.items.length)));
+    if (col.key === 'a-faire' && col.items.length > 1) head.append(el('span', 'bl-hint', 'les plus courts d’abord'));
+    const zone = el('div', 'bl-zone');
+    zone.append(...(col.items.length ? col.items.map(blCard) : [el('p', 'bl-empty', col.key ? 'Glisse des jeux ici' : 'Tous tes jeux sont classés 👌')]));
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
+    zone.addEventListener('dragleave', () => box.classList.remove('over'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      box.classList.remove('over');
+      const g = games.find(x => x.id === e.dataTransfer.getData('text/plain'));
+      if (g && g.status !== col.key) setGameStatus(g, col.key);
+    });
+    box.append(head, zone);
+    return box;
+  }));
+
+  fetchHltb(list.filter(g => g.status));
+}
+
+$('bl-goal').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  blGoal = b.dataset.goal;
+  store.set('blGoal', blGoal);
+  renderBacklog();
+});
+
+// Bloc « Durée de vie » dans la fiche d'un jeu
+function lifeBox(g) {
+  const box = el('div', 'life');
+  const head = el('div', 'life-head');
+  head.append(el('span', 'life-title', 'Durée de vie'));
+  if (g.hltb && g.hltb.hltbId) {
+    const link = el('button', 'linklike small', 'Voir sur HowLongToBeat');
+    link.addEventListener('click', () => window.api.openUrl(`https://howlongtobeat.com/game/${g.hltb.hltbId}`));
+    head.append(link);
+  } else if (g.hltb === null) {
+    const retry = el('button', 'linklike small', 'Rechercher à nouveau');
+    retry.addEventListener('click', async () => { await window.api.hltbRetry(g.id); await refresh(); fetchHltb([games.find(x => x.id === g.id)].filter(Boolean)); });
+    head.append(retry);
+  }
+  box.append(head, hltbPills(g, true));
+  const pct = progressPct(g);
+  if (pct !== null) {
+    const bar = el('div', 'tprog');
+    const f = el('div');
+    f.style.width = `${g.status === 'fini' ? 100 : pct}%`;
+    bar.append(f);
+    box.append(bar, el('div', 'meta', g.status === 'fini' ? 'Fini 🏁' : `${pct} % de l’objectif « ${GOAL_LABEL[blGoal]} » · reste ≈ ${fmtH(remainingMs(g) / 3600000)}`));
+  }
+  box.append(statusPicker(g));
+  if (g.hltb === undefined) fetchHltb([g]);
+  return box;
+}
 
 // =====================================================================
 // Mises à jour automatiques

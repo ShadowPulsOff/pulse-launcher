@@ -48,6 +48,8 @@ function loadData() {
     manual: [], favorites: [], hidden: [], playtime: {}, lastPlayed: {},
     covers: {}, names: {}, autoCovers: {},
     gridArt: {},    // jaquettes trouvées sur SteamGridDB { id: { cover, hero } | null }
+    status: {},     // backlog : { id: 'en-cours' | 'a-faire' | 'fini' | 'abandonne' }
+    hltb: {},       // durées HowLongToBeat { id: { main, plus, full, hltbId, name } | null }
     daily: {},      // { "2026-12-04": { idDuJeu: millisecondes } }
     steamSnap: {},  // dernier temps de jeu Steam connu (pour calculer les sessions)
     flags: {},      // compteurs pour les trophées (lancements, roue, thème...)
@@ -785,6 +787,8 @@ ipcMain.handle('games:list', async (_e, rescan) => {
       g.icon = iconCache.get(g.exe);
     }
     g.favorite = data.favorites.includes(g.id);
+    g.status = data.status[g.id] || null;
+    if (g.id in data.hltb) g.hltb = data.hltb[g.id];
     g.hidden = data.hidden.includes(g.id);
     g.lastPlayed = Math.max(g.lastPlayed || 0, data.lastPlayed[g.id] || 0);
     g.playtime = (g.playtime || 0) + (data.playtime[g.id] || 0);
@@ -1037,6 +1041,143 @@ ipcMain.handle('games:remove', (_e, id) => {
 ipcMain.handle('games:favorite', (_e, id) => {
   const data = loadData();
   data.favorites = data.favorites.includes(id) ? data.favorites.filter(f => f !== id) : [...data.favorites, id];
+  saveData(data);
+});
+
+ipcMain.handle('games:setStatus', (_e, id, status) => {
+  const data = loadData();
+  if (status) data.status[id] = status; else delete data.status[id];
+  if (status === 'fini') data.flags.finished = Object.values(data.status).filter(s => s === 'fini').length;
+  saveData(data);
+});
+
+// =====================================================================
+// HowLongToBeat : durée de vie des jeux
+// (pas d'API officielle : on fait comme leur site, en 3 étapes)
+// =====================================================================
+const HLTB = 'https://howlongtobeat.com/';
+const HLTB_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+let hltbPath = null;   // ex. "api/search"
+let hltbAuth = null;   // { token, key, val, at }
+
+async function hltbFindPath() {
+  if (hltbPath) return hltbPath;
+  const headers = { 'User-Agent': HLTB_UA, referer: HLTB };
+  try {
+    const html = await (await fetch(HLTB, { headers })).text();
+    const scripts = [...html.matchAll(/<script[^>]+src="([^"]*\/_next\/static\/chunks\/[^"]+)"/g)].map(x => x[1]);
+    for (const src of scripts) {
+      const url = src.startsWith('http') ? src : HLTB + src.replace(/^\//, '');
+      const js = await (await fetch(url, { headers })).text();
+      const found = js.match(/fetch\(\s*["'`]\/api\/([a-zA-Z0-9_\/]+)["'`]\s*,\s*\{[^}]*?method:\s*["']POST["']/);
+      if (found) { hltbPath = `api/${found[1].replace(/\/+$/, '')}`; return hltbPath; }
+    }
+  } catch {}
+  hltbPath = 'api/search';
+  return hltbPath;
+}
+
+async function hltbGetAuth(force = false) {
+  if (!force && hltbAuth && Date.now() - hltbAuth.at < 5 * 60000) return hltbAuth;
+  const p = await hltbFindPath();
+  const r = await fetch(`${HLTB}${p}/init?t=${Date.now()}`, { headers: { 'User-Agent': HLTB_UA, referer: HLTB } });
+  if (!r.ok) throw new Error(`init ${r.status}`);
+  const j = await r.json();
+  const auth = { token: j.token || null, key: null, val: null, at: Date.now() };
+  for (const [k, v] of Object.entries(j)) {
+    if (k === 'token') continue;
+    if (/key/i.test(k)) auth.key = v;
+    else if (/val/i.test(k)) auth.val = v;
+  }
+  hltbAuth = auth;
+  return auth;
+}
+
+async function hltbSearch(name, retry = true) {
+  const p = await hltbFindPath();
+  const auth = await hltbGetAuth();
+  const payload = {
+    searchType: 'games',
+    searchTerms: name.split(/\s+/).filter(Boolean),
+    searchPage: 1,
+    size: 20,
+    searchOptions: {
+      games: {
+        userId: 0, platform: '', sortCategory: 'popular', rangeCategory: 'main',
+        rangeTime: { min: 0, max: 0 },
+        gameplay: { perspective: '', flow: '', genre: '', difficulty: '' },
+        rangeYear: { max: '', min: '' },
+        modifier: ''
+      },
+      users: { sortCategory: 'postcount' },
+      lists: { sortCategory: 'follows' },
+      filter: '', sort: 0, randomizer: 0
+    },
+    useCache: true
+  };
+  const headers = {
+    'content-type': 'application/json', accept: '*/*',
+    'User-Agent': HLTB_UA, Referer: HLTB, Origin: HLTB
+  };
+  if (auth.token) headers['x-auth-token'] = auth.token;
+  if (auth.key) { headers['x-hp-key'] = auth.key; payload[auth.key] = auth.val; }
+  if (auth.val) headers['x-hp-val'] = auth.val;
+
+  const r = await fetch(`${HLTB}${p}`, { method: 'POST', headers, body: JSON.stringify(payload) });
+  if ([401, 403, 404].includes(r.status) && retry) {
+    hltbAuth = null;
+    if (r.status === 404) hltbPath = null;
+    return hltbSearch(name, false);
+  }
+  if (!r.ok) throw new Error(`search ${r.status}`);
+  return (await r.json()).data || [];
+}
+
+const cleanTitle = (s) => String(s).replace(/[™®©]/g, '')
+  .replace(/\b(game of the year|goty|definitive|deluxe|ultimate|complete|enhanced|remastered|director'?s cut|standard|gold|premium)\b( edition)?/gi, '')
+  .replace(/\s+edition\b/gi, '').replace(/[:\-–]+\s*$/, '').replace(/\s+/g, ' ').trim();
+
+async function hltbLookup(name) {
+  const title = cleanTitle(name) || name;
+  const results = await hltbSearch(title);
+  if (!results.length) return null;
+  const n = normalize(title);
+  const best = results.find(x => normalize(x.game_name) === n)
+    || results.find(x => normalize(x.game_alias || '').split(/\s*,\s*/).includes(n))
+    || results.find(x => normalize(x.game_name).startsWith(n) || n.startsWith(normalize(x.game_name)))
+    || results[0];
+  const h = (sec) => (sec > 0 ? Math.round((sec / 3600) * 10) / 10 : 0);
+  return {
+    hltbId: best.game_id,
+    name: best.game_name,
+    main: h(best.comp_main),
+    plus: h(best.comp_plus),
+    full: h(best.comp_100)
+  };
+}
+
+ipcMain.handle('hltb:fetch', async (_e, items) => {
+  const data = loadData();
+  let done = 0;
+  let failed = false;
+  for (const { id, name } of items) {
+    if (id in data.hltb) continue;
+    try {
+      data.hltb[id] = await hltbLookup(name);
+      done++;
+      await new Promise(res => setTimeout(res, 350)); // gentil avec leur serveur
+    } catch {
+      failed = true;
+      break;
+    }
+  }
+  saveData(data);
+  return { done, failed };
+});
+
+ipcMain.handle('hltb:retry', (_e, id) => {
+  const data = loadData();
+  delete data.hltb[id];
   saveData(data);
 });
 
