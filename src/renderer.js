@@ -107,7 +107,8 @@ async function refresh(rescan = false) {
     coversSearched = true;
     const missing = games.filter(g => g.needsCover).map(g => ({ id: g.id, name: g.name }));
     if (missing.length) {
-      await window.api.findCovers(missing);
+      const res = await window.api.findCovers(missing);
+      if (res && res.keyError) showToast('Clé SteamGridDB refusée : vérifie-la dans les Réglages.');
       games = await window.api.list(false);
       await renderAll();
     }
@@ -267,6 +268,7 @@ function renderHome() {
 
   const favs = list.filter(g => g.favorite).sort((a, b) => a.name.localeCompare(b.name));
   $('favs').replaceChildren(...(favs.length ? favs.map(card) : [el('p', 'muted', 'Ouvre la fiche d’un jeu et ajoute-le à tes favoris.')]));
+  renderHomeExtras();
 }
 
 // Carte large avec la bannière du jeu (pour « Continuer à jouer »)
@@ -749,6 +751,8 @@ $('size').addEventListener('input', () => { applySize(); store.set('size', $('si
 async function rescan() {
   showToast('Recherche de tes jeux…');
   coversSearched = false;
+  epicData = null;
+  dealsData = null;
   await refresh(true);
   showToast(`${visible().length} jeux trouvés`);
 }
@@ -840,6 +844,9 @@ function syncSettingsUI() {
   $('set-sounds').checked = settings.sounds !== false;
   $('set-volume').value = settings.volume ?? 0.5;
   $('set-minimize').checked = !!settings.minimizeOnLaunch;
+  $('set-tray').checked = settings.closeToTray !== false;
+  $('set-sgdb').value = settings.sgdbKey || '';
+  $('set-steamid').value = settings.steamId || '';
   $('set-login').checked = !!settings.openAtLogin;
   $('version').textContent = `Pulse Launcher v${settings.version}`;
 }
@@ -878,6 +885,16 @@ $('set-volume').addEventListener('change', (e) => { saveSetting('volume', Number
 document.querySelectorAll('[data-url]').forEach(b => b.addEventListener('click', () => window.api.openUrl(b.dataset.url)));
 
 $('set-minimize').addEventListener('change', (e) => saveSetting('minimizeOnLaunch', e.target.checked));
+$('set-tray').addEventListener('change', (e) => saveSetting('closeToTray', e.target.checked));
+$('set-sgdb').addEventListener('change', async (e) => {
+  await saveSetting('sgdbKey', e.target.value.trim());
+  if (e.target.value.trim()) { showToast('Clé enregistrée : recherche des jaquettes…'); coversSearched = false; refresh(); }
+});
+$('set-steamid').addEventListener('change', async (e) => {
+  await saveSetting('steamId', e.target.value.trim());
+  dealsData = null;
+  loadHomeExtras(true);
+});
 $('set-login').addEventListener('change', (e) => saveSetting('openAtLogin', e.target.checked));
 $('set-rescan').addEventListener('click', () => { $('settings').hidden = true; rescan(); });
 
@@ -1140,6 +1157,7 @@ document.addEventListener('keydown', (e) => {
     $('settings').hidden = true;
     $('wheel').hidden = true;
     wheelSpinning = false;
+    $('recap').hidden = true;
   }
   if (e.ctrlKey && ['f', 'k'].includes(e.key.toLowerCase())) {
     e.preventDefault();
@@ -1147,6 +1165,236 @@ document.addEventListener('keydown', (e) => {
     $('search').select();
   }
 });
+
+// =====================================================================
+// Accueil : jeux gratuits Epic + promos de la liste de souhaits Steam
+// =====================================================================
+let epicData = null;
+let dealsData = null;
+let extrasLoading = false;
+
+async function loadHomeExtras(force = false) {
+  if (extrasLoading) return;
+  extrasLoading = true;
+  try {
+    const [e, d] = await Promise.all([window.api.epicFree(), window.api.steamDeals(force)]);
+    epicData = e;
+    dealsData = d;
+  } finally {
+    extrasLoading = false;
+  }
+  if (view === 'home') renderHomeExtras();
+}
+
+const shortDay = (ts) => new Date(ts).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+
+function dealCard({ image, title, badge, badgeCls, old, price, note, url }) {
+  const c = el('div', 'card wide deal');
+  const art = el('div', 'art');
+  art.style.setProperty('--h', hue(title));
+  if (image) {
+    const img = new Image();
+    img.className = 'cover';
+    img.alt = '';
+    img.onerror = () => img.remove();
+    img.src = image;
+    art.append(img);
+  }
+  art.append(el('div', 'shade'), el('span', `deal-badge ${badgeCls || ''}`, badge));
+  const info = el('div', 'wide-info');
+  const priceLine = el('div', 'meta price-line');
+  if (old) priceLine.append(el('s', null, old));
+  if (price) priceLine.append(el('b', null, price));
+  if (note) priceLine.append(el('span', null, note));
+  info.append(el('div', 'name', title), priceLine);
+  const go = el('button', 'play');
+  go.append(icon('external', 18));
+  go.title = 'Ouvrir la page du magasin';
+  art.append(info, go);
+  c.append(art);
+  c.title = 'Ouvrir la page du magasin';
+  c.addEventListener('click', () => window.api.openUrl(url));
+  return c;
+}
+
+function renderHomeExtras() {
+  if (!epicData || !dealsData) { loadHomeExtras(); return; }
+
+  // Epic
+  const epicItems = epicData.items || [];
+  $('epic-block').hidden = !epicItems.length;
+  $('epic-free').replaceChildren(...epicItems.map(e => dealCard({
+    image: e.image,
+    title: e.title,
+    badge: e.now ? 'GRATUIT' : `Dès le ${shortDay(e.start)}`,
+    badgeCls: e.now ? 'free' : 'soon',
+    old: e.price && e.price !== '0' ? e.price : '',
+    price: e.now ? '0 €' : '',
+    note: e.now ? `jusqu'au ${shortDay(e.end)}` : 'bientôt gratuit',
+    url: e.url
+  })));
+
+  // Steam
+  const d = dealsData;
+  const block = $('deals-block');
+  if (d.reason === 'nosteam' || d.reason === 'error') { block.hidden = true; return; }
+  block.hidden = false;
+  if (d.reason === 'empty') {
+    $('deals-sub').textContent = '';
+    $('deals').replaceChildren(el('p', 'muted', 'Ta liste de souhaits Steam est vide ou privée. Pour la rendre publique : Réglages → Steam.'));
+    return;
+  }
+  $('deals-sub').textContent = `${d.items.length} promo${d.items.length > 1 ? 's' : ''} sur ${d.total} jeux souhaités`;
+  $('deals').replaceChildren(...(d.items.length ? d.items.map(x => dealCard({
+    image: x.image,
+    title: x.name,
+    badge: `-${x.discount} %`,
+    badgeCls: 'sale',
+    old: x.initial,
+    price: x.final,
+    url: x.url
+  })) : [el('p', 'muted', 'Aucune promo pour l’instant sur ta liste de souhaits.')]));
+}
+
+// =====================================================================
+// Récap de la semaine
+// =====================================================================
+function weekStart(offsetWeeks = 0) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offsetWeeks * 7);
+  return d;
+}
+
+function weekData(daily, start) {
+  const perGame = {};
+  let total = 0;
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const k = dayKeyOf(plusDays(start, i));
+    const day = daily[k] || {};
+    let dayMs = 0;
+    for (const [id, ms] of Object.entries(day)) { perGame[id] = (perGame[id] || 0) + ms; dayMs += ms; }
+    total += dayMs;
+    days.push(dayMs);
+  }
+  return { perGame, total, days };
+}
+
+async function openRecap(auto = false) {
+  const st = await window.api.stats();
+  const daily = st.daily || {};
+  const start = weekStart(-1);
+  const end = plusDays(start, 6);
+  const wk = weekData(daily, start);
+  const before = weekData(daily, weekStart(-2));
+  if (auto && wk.total < 5 * 60000) return; // rien à raconter
+
+  const nameOf = (id) => games.find(g => g.id === id)?.name || 'Jeu supprimé';
+  const ranking = Object.entries(wk.perGame).sort((a, b) => b[1] - a[1]);
+  const best = ranking[0] && games.find(g => g.id === ranking[0][0]);
+  const fmtRange = `${start.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} au ${end.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+
+  const modal = el('div', 'modal recap-modal');
+  const close = el('button', 'close', '✕');
+  close.addEventListener('click', () => { $('recap').hidden = true; });
+
+  const head = el('div', 'recap-head');
+  head.append(el('span', 'hero-tag', 'Récap de la semaine'), el('h2', null, `Ta semaine du ${fmtRange}`));
+
+  // Temps total + comparaison
+  const totalBox = el('div', 'recap-total');
+  totalBox.append(el('strong', null, formatTime(wk.total)), el('span', null, 'de jeu'));
+  if (before.total > 0) {
+    const diff = Math.round(((wk.total - before.total) / before.total) * 100);
+    totalBox.append(el('span', `trend ${diff >= 0 ? 'up' : 'down'}`, `${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff)} % vs la semaine d'avant`));
+  }
+
+  // Jours joués
+  const daysBox = el('div', 'recap-days');
+  const letters = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  const playedDays = wk.days.filter(ms => ms >= 5 * 60000).length;
+  daysBox.append(el('div', 'recap-label', `${playedDays} jour${playedDays > 1 ? 's' : ''} de jeu sur 7`));
+  const dots = el('div', 'day-dots');
+  wk.days.forEach((ms, i) => {
+    const dot = el('div', `day-dot ${ms >= 5 * 60000 ? 'on' : ''}`);
+    dot.append(el('span', null, letters[i]));
+    dot.title = ms ? formatTime(ms) : 'Pas de jeu';
+    dots.append(dot);
+  });
+  daysBox.append(dots);
+
+  const grid = el('div', 'recap-grid');
+
+  // Jeu de la semaine
+  const gotw = el('div', 'recap-card gotw');
+  gotw.append(el('div', 'recap-label', '🏆 Jeu de la semaine'));
+  if (best) {
+    const row = el('div', 'gotw-row');
+    const art = makeArt(best);
+    const txt = el('div');
+    txt.append(el('div', 'name', best.name), el('div', 'meta', `${formatTime(ranking[0][1])} cette semaine`));
+    row.append(art, txt);
+    gotw.append(row);
+  } else {
+    gotw.append(el('p', 'muted', 'Aucun jeu cette semaine.'));
+  }
+
+  // Top 3
+  const top = el('div', 'recap-card');
+  top.append(el('div', 'recap-label', 'Ton podium'));
+  const max = ranking[0]?.[1] || 1;
+  ranking.slice(0, 3).forEach(([id, ms], i) => {
+    const r = el('div', 'top-row');
+    const h = el('div', 'top-head');
+    h.append(el('span', 'top-rank', `${i + 1}`), el('span', 'top-name', nameOf(id)), el('span', 'top-value', formatTime(ms)));
+    const track = el('div', 'top-track');
+    const bar = el('div', 'top-bar');
+    bar.style.width = `${Math.max(3, (ms / max) * 100)}%`;
+    track.append(bar);
+    r.append(h, track);
+    top.append(r);
+  });
+  if (!ranking.length) top.append(el('p', 'muted', '—'));
+
+  // Trophées de la semaine
+  const tro = el('div', 'recap-card');
+  tro.append(el('div', 'recap-label', 'Trophées gagnés'));
+  const weekEnd = plusDays(start, 7).getTime();
+  const won = TROPHIES.filter(t => {
+    const at = (st.badges || {})[t.id];
+    return at && at >= start.getTime() && at < weekEnd;
+  });
+  if (won.length) {
+    const list = el('div', 'recap-trophies');
+    for (const t of won) {
+      const item = el('div', `recap-trophy tier-${t.tier}`);
+      item.append(el('div', 'medal', t.icon), el('span', null, t.name));
+      list.append(item);
+    }
+    tro.append(list);
+  } else {
+    tro.append(el('p', 'muted', 'Aucun cette semaine. La prochaine sera la bonne !'));
+  }
+
+  grid.append(gotw, top, tro);
+  modal.append(close, head, totalBox, daysBox, grid);
+  $('recap').replaceChildren(modal);
+  $('recap').hidden = false;
+  Sound.win();
+}
+
+// Affiché tout seul au premier lancement de chaque nouvelle semaine
+async function maybeAutoRecap() {
+  const st = await window.api.stats();
+  const key = dayKeyOf(weekStart(0));
+  if ((st.flags || {}).lastRecap === key) return;
+  await window.api.setFlag('lastRecap', key);
+  setTimeout(() => openRecap(true), 2500);
+}
+
+$('open-recap').addEventListener('click', () => openRecap(false));
+$('recap').addEventListener('click', (e) => { if (e.target.id === 'recap') $('recap').hidden = true; });
 
 // =====================================================================
 // Mises à jour automatiques
@@ -1207,5 +1455,6 @@ $('hero').append(el('div', 'loading', 'Recherche de tes jeux…'));
 (async () => {
   settings = await window.api.getSettings();
   applyAppearance();
-  refresh();
+  await refresh();
+  maybeAutoRecap();
 })();

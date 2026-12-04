@@ -32,6 +32,7 @@
 
       <div class="rail-spacer"></div>
 
+      <button id="open-bp" class="rail-action" title="Mode manette (plein écran)"><i data-icon="gamepad" data-size="22"></i><span>Manette</span></button>
       <button id="open-wheel" class="rail-action" title="À quoi je joue ?"><i data-icon="dice" data-size="22"></i><span>Hasard</span></button>
       <button id="add" class="rail-action add" title="Ajouter un jeu"><i data-icon="plus" data-size="22"></i><span>Ajouter</span></button>
       <button id="open-settings" class="rail-action" title="Paramètres"><i data-icon="settings" data-size="22"></i><span>Réglages</span></button>
@@ -50,6 +51,14 @@
           <div class="row-block">
             <div class="row-head"><h2>Tes favoris</h2></div>
             <div id="favs" class="row"></div>
+          </div>
+          <div class="row-block" id="epic-block" hidden>
+            <div class="row-head"><h2>Gratuit sur Epic Games</h2><span class="muted small">à garder pour toujours</span></div>
+            <div id="epic-free" class="row deal-row"></div>
+          </div>
+          <div class="row-block" id="deals-block" hidden>
+            <div class="row-head"><h2>Promos de ta liste de souhaits</h2><span class="muted small" id="deals-sub"></span></div>
+            <div id="deals" class="row deal-row"></div>
           </div>
         </div>
       </section>
@@ -99,6 +108,7 @@
             <h1>Tes stats</h1>
             <p class="page-sub">Tes sessions depuis l'installation de Pulse</p>
           </div>
+          <div class="tools"><button id="open-recap" class="ghost"><i data-icon="calendar" data-size="16"></i>Récap de la semaine</button></div>
         </div>
         <div id="stats-kpis" class="kpis"></div>
         <div class="panels">
@@ -193,6 +203,30 @@
       </div>
 
       <div class="set-section">
+        <h3>Jaquettes</h3>
+        <div class="text-row">
+          <span>Clé SteamGridDB (pour les jeux hors Steam : Valorant, LoL…)</span>
+          <input type="text" id="set-sgdb" placeholder="Colle ta clé ici" spellcheck="false">
+          <div class="help">
+            Gratuit, à faire une seule fois :
+            <ol>
+              <li>Va sur <button class="linklike" data-url="https://www.steamgriddb.com/profile/preferences/api">steamgriddb.com/profile/preferences/api</button> et connecte-toi avec ton compte Steam.</li>
+              <li>Clique sur « Generate API Key », copie la clé et colle-la ci-dessus.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-section">
+        <h3>Steam</h3>
+        <div class="text-row">
+          <span>ID Steam (optionnel : Pulse le trouve tout seul si Steam est installé)</span>
+          <input type="text" id="set-steamid" placeholder="ex. 76561198012345678" spellcheck="false">
+          <div class="help">Pour les promos, ta liste de souhaits doit être publique : Steam → ton profil → Modifier le profil → Confidentialité → « Détails du jeu » sur Public.</div>
+        </div>
+      </div>
+
+      <div class="set-section">
         <h3>Mises à jour</h3>
         <div class="range-row">
           <span id="update-text">Pulse se met à jour tout seul.</span>
@@ -207,12 +241,40 @@
           <input type="checkbox" id="set-minimize">
         </label>
         <label class="switch-row">
+          <span>Fermer la fenêtre = ranger Pulse près de l'horloge</span>
+          <input type="checkbox" id="set-tray">
+        </label>
+        <label class="switch-row">
           <span>Lancer Pulse au démarrage de Windows</span>
           <input type="checkbox" id="set-login">
         </label>
         <button id="set-rescan" class="ghost wide">Rescanner tous les jeux</button>
         <p class="muted small" id="version"></p>
       </div>
+    </div>
+  </div>
+
+  <!-- Récap de la semaine -->
+  <div id="recap" class="overlay" hidden></div>
+
+  <!-- Mode manette (plein écran) -->
+  <div id="bp" class="bp" hidden>
+    <div class="bp-bg"></div>
+    <div class="bp-top">
+      <div class="brand"><img src="../assets/icon.png" alt=""><span>Pulse</span></div>
+      <div class="bp-clock" id="bp-clock"></div>
+    </div>
+    <div class="bp-hero">
+      <div class="bp-tag" id="bp-tag"></div>
+      <h1 id="bp-title"></h1>
+      <div class="bp-meta" id="bp-meta"></div>
+    </div>
+    <div class="bp-rows" id="bp-rows"></div>
+    <div class="bp-help">
+      <span><b class="btn-a">A</b> Jouer</span>
+      <span><b class="btn-y">Y</b> Favori</span>
+      <span><b class="btn-b">B</b> Quitter</span>
+      <span class="muted">Clavier : flèches · Entrée · Échap</span>
     </div>
   </div>
 
@@ -223,5 +285,6 @@
   <script src="sounds.js"></script>
   <script src="trophies.js"></script>
   <script src="renderer.js"></script>
+  <script src="bigpicture.js"></script>
 </body>
 </html>

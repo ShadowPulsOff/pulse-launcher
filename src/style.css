@@ -1062,3 +1062,164 @@ input[type="range"] { accent-color: var(--cyan); }
 @keyframes glowPulse { 50% { box-shadow: 0 0 32px var(--glow); } }
 .update-pill .bar { width: 46px; height: 4px; border-radius: 2px; background: var(--fill-hover); overflow: hidden; }
 .update-pill .bar div { height: 100%; background: var(--cyan); transition: width .3s; }
+
+/* =====================================================================
+   Accueil : offres Epic et promos Steam
+   ===================================================================== */
+.deal-row { grid-auto-columns: 320px; }
+.card.deal .art { aspect-ratio: 16 / 8.5; }
+.deal-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .4px;
+  color: #fff;
+  background: rgba(8, 9, 14, .6);
+  backdrop-filter: blur(10px);
+}
+.deal-badge.free { background: linear-gradient(135deg, #22c55e, #16a34a); }
+.deal-badge.sale { background: linear-gradient(135deg, #a3e635, #65a30d); color: #102000; }
+.deal-badge.soon { background: rgba(255, 255, 255, .16); }
+.price-line { display: flex; align-items: baseline; gap: 8px; }
+.price-line s { opacity: .6; }
+.price-line b { color: #fff; font-size: 14px; }
+
+/* =====================================================================
+   Récap de la semaine
+   ===================================================================== */
+.recap-modal { width: min(760px, 94vw); max-height: 90vh; overflow-y: auto; }
+.recap-modal .close { position: sticky; top: 0; float: right; margin: -8px -8px 0 0; }
+.recap-head h2 { margin: 12px 0 18px; font-size: 26px; }
+.recap-head .hero-tag { color: var(--text); background: var(--fill); border-color: var(--hairline); }
+.recap-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 18px; }
+.recap-total strong {
+  font-family: var(--font-display);
+  font-size: 56px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  background: linear-gradient(135deg, var(--grad-1), var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.recap-total > span { color: var(--muted); font-size: 16px; }
+.trend { font-size: 13px !important; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.trend.up { color: #5fd35f !important; background: rgba(63, 191, 63, .14); }
+.trend.down { color: #ff8aa0 !important; background: rgba(255, 80, 110, .14); }
+.recap-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 10px; }
+.recap-days { margin-bottom: 18px; }
+.day-dots { display: flex; gap: 8px; }
+.day-dot {
+  width: 40px; height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--fill);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+.day-dot.on { color: #fff; background: linear-gradient(135deg, var(--grad-1), var(--accent)); box-shadow: 0 6px 16px var(--glow); }
+.recap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.recap-card { background: var(--fill); border: 1px solid var(--hairline); border-radius: 18px; padding: 16px 18px; }
+.recap-card.gotw { grid-row: span 2; }
+.gotw-row { display: flex; gap: 14px; align-items: center; }
+.gotw-row .art { width: 110px; flex-shrink: 0; }
+.gotw-row .name { font-size: 18px; font-weight: 800; white-space: normal; }
+.recap-trophies { display: flex; flex-direction: column; gap: 8px; }
+.recap-trophy { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.recap-trophy .medal { width: 34px; height: 34px; font-size: 16px; }
+
+/* =====================================================================
+   Mode manette (plein écran)
+   ===================================================================== */
+.bp {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #05060a;
+  color: #fff;
+  overflow: hidden;
+  font-family: var(--font);
+  animation: fade .3s;
+}
+.bp-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 25%;
+  transition: background-image .35s ease;
+}
+.bp-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(5,6,10,.92) 0%, rgba(5,6,10,.55) 45%, rgba(5,6,10,.15) 100%),
+    linear-gradient(0deg, rgba(5,6,10,.98) 0%, rgba(5,6,10,.75) 42%, transparent 70%);
+}
+.bp-top { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 30px 60px; }
+.bp-top .brand { font-size: 20px; }
+.bp-top .brand img { width: 30px; height: 30px; }
+.bp-clock { font-size: 22px; font-weight: 600; opacity: .85; }
+.bp-hero { position: relative; z-index: 1; padding: 2vh 60px 0; max-width: 62%; }
+.bp-tag {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  background: rgba(255,255,255,.14);
+  backdrop-filter: blur(10px);
+}
+.bp-hero h1 {
+  font-size: clamp(40px, min(6vw, 9vh), 100px);
+  font-weight: 800;
+  line-height: .95;
+  letter-spacing: -.035em;
+  margin: 18px 0 14px;
+  text-shadow: 0 8px 40px rgba(0,0,0,.5);
+}
+.bp-meta { font-size: 18px; opacity: .8; }
+
+.bp-rows { position: absolute; left: 0; right: 0; top: 47vh; z-index: 1; transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+.bp-row { margin-bottom: 12px; transition: opacity .3s; }
+.bp-row:not(.active) { opacity: .45; }
+.bp-row.past { opacity: 0; pointer-events: none; }
+.bp-row h2 { font-size: 22px; font-weight: 700; padding: 0 60px; margin-bottom: 4px; }
+.bp-track { display: flex; gap: clamp(16px, 2.2vh, 28px); padding: 3vh 60px 26px; transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.bp-tile { width: clamp(130px, 17vh, 230px); flex-shrink: 0; cursor: pointer; transition: transform .22s cubic-bezier(.2,.8,.2,1); }
+.bp-tile .art { border-radius: 18px; transition: box-shadow .2s, outline-color .2s; outline: 4px solid transparent; outline-offset: 3px; }
+.bp-tile.focus { transform: scale(1.12); }
+.bp-tile.focus .art { outline-color: #fff; box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 50px var(--glow); }
+.bp-name { margin-top: 14px; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .2s; }
+.bp-tile.focus .bp-name { opacity: 1; }
+
+.bp-help { position: absolute; z-index: 2; left: 60px; bottom: 28px; display: flex; gap: 28px; align-items: center; font-size: 16px; font-weight: 600; }
+.bp-help span { display: inline-flex; align-items: center; gap: 9px; }
+.bp-help b {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: #fff;
+}
+.btn-a { background: #22a447; }
+.btn-b { background: #d63b3b; }
+.btn-y { background: #d9a400; }
+.bp::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 130px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(transparent, rgba(5, 6, 10, .96) 65%);
+}
+.bp-help { z-index: 3; }

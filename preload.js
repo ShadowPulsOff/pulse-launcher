@@ -24,5 +24,9 @@ contextBridge.exposeInMainWorld('api', {
   getUpdate: () => ipcRenderer.invoke('update:get'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
-  onUpdate: (cb) => ipcRenderer.on('update:status', (_e, s) => cb(s))
+  onUpdate: (cb) => ipcRenderer.on('update:status', (_e, s) => cb(s)),
+  epicFree: () => ipcRenderer.invoke('epic:free'),
+  steamDeals: (force) => ipcRenderer.invoke('steam:deals', force),
+  setFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
+  onBigPicture: (cb) => ipcRenderer.on('bigpicture:open', cb)
 });

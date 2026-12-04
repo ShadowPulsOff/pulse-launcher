@@ -1,6 +1,6 @@
 // Pulse Launcher — partie "cerveau" : fenêtres, détection des jeux, lancement,
 // suivi du temps de jeu, actus, sauvegarde.
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile, execSync } = require('child_process');
@@ -47,6 +47,7 @@ function loadData() {
   const data = {
     manual: [], favorites: [], hidden: [], playtime: {}, lastPlayed: {},
     covers: {}, names: {}, autoCovers: {},
+    gridArt: {},    // jaquettes trouvées sur SteamGridDB { id: { cover, hero } | null }
     daily: {},      // { "2026-12-04": { idDuJeu: millisecondes } }
     steamSnap: {},  // dernier temps de jeu Steam connu (pour calculer les sessions)
     flags: {},      // compteurs pour les trophées (lancements, roue, thème...)
@@ -57,6 +58,7 @@ function loadData() {
     minimizeOnLaunch: true,
     theme: 'neon', customPrimary: '#22d3ee', customSecondary: '#8b5cf6',
     animatedBg: true, sounds: true, volume: 0.5,
+    closeToTray: true, sgdbKey: '', steamId: '',
     ...(saved.settings || {})
   };
   return data;
@@ -546,7 +548,7 @@ async function watchTick() {
     if (Date.now() - lastSteamCheck > 120000) {
       lastSteamCheck = Date.now();
       steamChanged = recordSteamSessions(steamStats());
-      if (steamChanged) scanCache = [...scanSteam(), ...scanCache.filter(g => g.source !== 'steam')];
+      if (steamChanged) { scanCache = [...scanSteam(), ...scanCache.filter(g => g.source !== 'steam')]; saveScanCache(scanCache); updateTray(); }
     }
 
     if ((changed || steamChanged) && win && !win.isDestroyed()) win.webContents.send('games:changed');
@@ -597,6 +599,14 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
 
+  // Fermer la fenêtre = la ranger près de l'horloge (si l'option est active)
+  win.on('close', (e) => {
+    if (!app.isQuitting && loadData().settings.closeToTray !== false) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
+
   // On laisse l'animation se jouer au moins 2,6 s
   win.once('ready-to-show', () => {
     const wait = Math.max(0, 2600 - (Date.now() - shownAt));
@@ -643,15 +653,70 @@ ipcMain.handle('update:check', async () => {
 });
 ipcMain.handle('update:install', () => {
   if (autoUpdater && updateState.state === 'ready') {
+    app.isQuitting = true;
     autoUpdater.quitAndInstall(false, true);
   }
 });
 
-app.whenReady().then(() => {
-  createWindow();
-  setupUpdater();
-  setInterval(watchTick, WATCH_EVERY);
-});
+// =====================================================================
+// Icône près de l'horloge (zone de notification)
+// =====================================================================
+let tray = null;
+app.isQuitting = false;
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function updateTray() {
+  if (!tray) return;
+  const data = loadData();
+  const recent = allGames(data)
+    .filter(g => !data.hidden.includes(g.id))
+    .map(g => ({ id: g.id, name: data.names[g.id] || g.name, last: Math.max(g.lastPlayed || 0, data.lastPlayed[g.id] || 0) }))
+    .filter(g => g.last)
+    .sort((a, b) => b.last - a.last)
+    .slice(0, 6);
+
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Ouvrir Pulse', click: showWindow },
+    { type: 'separator' },
+    { label: 'Jeux récents', enabled: false },
+    ...(recent.length
+      ? recent.map(g => ({ label: `▶  ${g.name.replace(/&/g, '&&')}`, click: () => launchGame(g.id, { fromTray: true }) }))
+      : [{ label: 'Aucun jeu lancé pour l’instant', enabled: false }]),
+    { type: 'separator' },
+    { label: 'Mode manette', click: () => { showWindow(); win.webContents.send('bigpicture:open'); } },
+    { type: 'separator' },
+    { label: 'Quitter Pulse', click: () => { app.isQuitting = true; app.quit(); } }
+  ]));
+}
+
+function createTray() {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 16, height: 16 });
+  tray = new Tray(img);
+  tray.setToolTip('Pulse Launcher');
+  tray.on('click', showWindow);
+  tray.on('double-click', showWindow);
+  updateTray();
+}
+
+// Une seule fenêtre Pulse à la fois : relancer Pulse réaffiche la fenêtre existante
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', showWindow);
+  app.whenReady().then(() => {
+    createWindow();
+    createTray();
+    setupUpdater();
+    setInterval(watchTick, WATCH_EVERY);
+  });
+}
+app.on('before-quit', () => { app.isQuitting = true; });
 app.on('window-all-closed', () => app.quit());
 
 // =====================================================================
@@ -664,18 +729,60 @@ function allGames(data) {
   ];
 }
 
+// ---------- Démarrage rapide : on garde le dernier scan sur le disque ----------
+const scanCacheFile = () => path.join(app.getPath('userData'), 'scan-cache.json');
+function loadScanCache() { try { return JSON.parse(fs.readFileSync(scanCacheFile(), 'utf8')); } catch { return null; } }
+function saveScanCache(list) { try { fs.writeFileSync(scanCacheFile(), JSON.stringify(list)); } catch {} }
+
+let backgroundScan = null;
+function refreshScanInBackground() {
+  if (backgroundScan) return backgroundScan;
+  backgroundScan = (async () => {
+    const fresh = await scanAll();
+    const changed = JSON.stringify(fresh) !== JSON.stringify(scanCache);
+    scanCache = fresh;
+    saveScanCache(fresh);
+    updateTray();
+    if (changed && win && !win.isDestroyed()) win.webContents.send('games:changed');
+  })().catch(() => {}).finally(() => { backgroundScan = null; });
+  return backgroundScan;
+}
+
+const iconCache = new Map();
+
 ipcMain.handle('games:list', async (_e, rescan) => {
-  if (!scanCache || rescan) scanCache = await scanAll();
+  if (rescan) {
+    scanCache = await scanAll();
+    saveScanCache(scanCache);
+  } else if (!scanCache) {
+    const cached = loadScanCache();
+    if (cached) {
+      scanCache = cached;                       // affichage instantané
+      setTimeout(refreshScanInBackground, 1500); // vrai scan en arrière-plan
+    } else {
+      scanCache = await scanAll();
+      saveScanCache(scanCache);
+    }
+  }
   const data = loadData();
+  const sgdbKey = (data.settings.sgdbKey || '').trim();
   const list = allGames(data).map(g => ({ ...g }));
 
   for (const g of list) {
     if (data.names[g.id]) g.name = data.names[g.id];
     const auto = data.autoCovers[g.id];
     if (!g.cover && auto) Object.assign(g, steamArt(auto));
+    const grid = data.gridArt[g.id];
+    if (!g.cover && grid) { g.cover = grid.cover || null; g.hero = grid.hero || g.hero; }
+    if (grid && grid.hero && !g.hero) g.hero = grid.hero;
     if (data.covers[g.id]) { g.cover = data.covers[g.id]; g.coverFallback = null; }
     if (!g.cover && !g.icon && g.exe) {
-      try { g.icon = (await app.getFileIcon(g.exe, { size: 'large' })).toDataURL(); } catch {}
+      if (!iconCache.has(g.exe)) {
+        let icon = null;
+        try { icon = (await app.getFileIcon(g.exe, { size: 'large' })).toDataURL(); } catch {}
+        iconCache.set(g.exe, icon);
+      }
+      g.icon = iconCache.get(g.exe);
     }
     g.favorite = data.favorites.includes(g.id);
     g.hidden = data.hidden.includes(g.id);
@@ -683,29 +790,152 @@ ipcMain.handle('games:list', async (_e, rescan) => {
     g.playtime = (g.playtime || 0) + (data.playtime[g.id] || 0);
     g.tracked = g.source === 'steam' || !!exeName(g.exe);
     g.hasNews = !!(g.appid || auto);
-    g.needsCover = !g.cover && !(g.id in data.autoCovers);
+    g.needsCover = !g.cover && (!(g.id in data.autoCovers) || (!!sgdbKey && !(g.id in data.gridArt)));
     delete g.launchUri; delete g.args;
   }
   return list;
 });
 
 // Cherche une jaquette sur Steam pour les jeux des autres plateformes
+// SteamGridDB : énorme base de jaquettes faite par la communauté (clé gratuite)
+async function sgdb(pathname, key) {
+  const r = await fetch(`https://www.steamgriddb.com/api/v2${pathname}`, { headers: { Authorization: `Bearer ${key}` } });
+  if (r.status === 401 || r.status === 403) throw new Error('cle');
+  return r.json();
+}
+
+async function sgdbArt(name, key) {
+  const search = await sgdb(`/search/autocomplete/${encodeURIComponent(name)}`, key);
+  const results = search.data || [];
+  const n = normalize(name);
+  const game = results.find(x => normalize(x.name) === n) || results[0];
+  if (!game) return null;
+  const [grids, heroes] = await Promise.all([
+    sgdb(`/grids/game/${game.id}?dimensions=600x900&types=static&nsfw=false&humor=false`, key),
+    sgdb(`/heroes/game/${game.id}?types=static&nsfw=false&humor=false`, key)
+  ]);
+  const cover = grids.data?.[0]?.url || null;
+  const hero = heroes.data?.[0]?.url || null;
+  return cover || hero ? { cover, hero } : null;
+}
+
 ipcMain.handle('games:findCovers', async (_e, items) => {
   const data = loadData();
+  const key = (data.settings.sgdbKey || '').trim();
+  let keyError = false;
   for (const { id, name } of items) {
-    if (id in data.autoCovers) continue;
-    const n = normalize(name);
-    if (!n) { data.autoCovers[id] = null; continue; }
-    try {
-      const r = await fetch(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(name)}&l=french&cc=FR`);
-      const results = (await r.json()).items || [];
-      const hit = results.find(it => normalize(it.name) === n)
-        || results.find(it => { const m = normalize(it.name); return m.startsWith(n) || n.startsWith(m); });
-      data.autoCovers[id] = hit ? String(hit.id) : null;
-    } catch { /* pas d'internet : on réessaiera plus tard */ }
+    // 1) Steam
+    if (!(id in data.autoCovers)) {
+      const n = normalize(name);
+      if (!n) data.autoCovers[id] = null;
+      else {
+        try {
+          const r = await fetch(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(name)}&l=french&cc=FR`);
+          const results = (await r.json()).items || [];
+          const hit = results.find(it => normalize(it.name) === n)
+            || results.find(it => { const m = normalize(it.name); return m.startsWith(n) || n.startsWith(m); });
+          data.autoCovers[id] = hit ? String(hit.id) : null;
+        } catch { /* pas d'internet : on réessaiera plus tard */ }
+      }
+    }
+    // 2) SteamGridDB pour ce que Steam n'a pas trouvé
+    if (data.autoCovers[id] === null && key && !keyError && !(id in data.gridArt)) {
+      try { data.gridArt[id] = await sgdbArt(name, key); }
+      catch (e) { if (e.message === 'cle') keyError = true; }
+    }
   }
   saveData(data);
+  return { keyError };
 });
+
+// ---------- Jeux gratuits Epic ----------
+let epicCache = null;
+ipcMain.handle('epic:free', async () => {
+  if (epicCache && Date.now() - epicCache.at < 3600000) return epicCache.value;
+  try {
+    const r = await fetch('https://store-site-backend-static-ipv4.ak.epicgames.com/freeGamesPromotions?locale=fr&country=FR&allowCountries=FR');
+    const elements = (await r.json())?.data?.Catalog?.searchStore?.elements || [];
+    const items = [];
+    for (const e of elements) {
+      const isFree = (o) => o.discountSetting?.discountPercentage === 0;
+      const now = (e.promotions?.promotionalOffers?.[0]?.promotionalOffers || []).find(isFree);
+      const soon = (e.promotions?.upcomingPromotionalOffers?.[0]?.promotionalOffers || []).find(isFree);
+      if (!now && !soon) continue;
+      const offer = now || soon;
+      const img = (type) => e.keyImages?.find(k => k.type === type)?.url;
+      const slug = e.catalogNs?.mappings?.find(x => x.pageType === 'productHome')?.pageSlug
+        || e.offerMappings?.[0]?.pageSlug
+        || (e.productSlug ? e.productSlug.replace(/\/home$/, '') : null);
+      items.push({
+        title: e.title,
+        image: img('OfferImageWide') || img('DieselStoreFrontWide') || img('Thumbnail') || img('OfferImageTall') || null,
+        now: !!now,
+        start: Date.parse(offer.startDate),
+        end: Date.parse(offer.endDate),
+        price: e.price?.totalPrice?.fmtPrice?.originalPrice || '',
+        url: slug ? `https://store.epicgames.com/fr/p/${slug}` : 'https://store.epicgames.com/fr/free-games'
+      });
+    }
+    items.sort((a, b) => (b.now - a.now) || (a.start - b.start));
+    const value = { items: items.slice(0, 8) };
+    epicCache = { at: Date.now(), value };
+    return value;
+  } catch {
+    return { items: [], error: true };
+  }
+});
+
+// ---------- Promos de la liste de souhaits Steam ----------
+function detectSteamId() {
+  const steam = findSteamPath();
+  if (!steam) return null;
+  try {
+    const users = parseVdf(fs.readFileSync(path.join(steam, 'config', 'loginusers.vdf'), 'utf8')).users || {};
+    const ids = Object.keys(users);
+    return ids.find(id => users[id].mostrecent === '1') || ids[0] || null;
+  } catch { return null; }
+}
+
+let wishCache = null;
+ipcMain.handle('steam:deals', async (_e, force) => {
+  if (!force && wishCache && Date.now() - wishCache.at < 3600000) return wishCache.value;
+  const steamId = (loadData().settings.steamId || '').trim() || detectSteamId();
+  if (!steamId) return { items: [], reason: 'nosteam' };
+  try {
+    const r = await fetch(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=${encodeURIComponent(steamId)}`);
+    const ids = ((await r.json())?.response?.items || []).map(i => i.appid);
+    if (!ids.length) return { items: [], reason: 'empty' };
+
+    const deals = [];
+    for (let i = 0; i < ids.length; i += 40) {
+      const chunk = ids.slice(i, i + 40);
+      const pr = await fetch(`https://store.steampowered.com/api/appdetails?appids=${chunk.join(',')}&cc=fr&filters=price_overview`);
+      const pj = await pr.json();
+      for (const id of chunk) {
+        const p = pj?.[id]?.data?.price_overview;
+        if (p && p.discount_percent > 0) deals.push({ appid: id, discount: p.discount_percent, initial: p.initial_formatted, final: p.final_formatted });
+      }
+    }
+    deals.sort((a, b) => b.discount - a.discount);
+    const top = deals.slice(0, 12);
+    for (const d of top) {
+      try {
+        const nr = await fetch(`https://store.steampowered.com/api/appdetails?appids=${d.appid}&cc=fr&l=french&filters=basic`);
+        d.name = (await nr.json())?.[d.appid]?.data?.name || `Jeu ${d.appid}`;
+      } catch { d.name = `Jeu ${d.appid}`; }
+      d.image = `${STEAM_CDN}/${d.appid}/header.jpg`;
+      d.url = `https://store.steampowered.com/app/${d.appid}`;
+    }
+    const value = { items: top, total: ids.length };
+    wishCache = { at: Date.now(), value };
+    return value;
+  } catch {
+    return { items: [], reason: 'error' };
+  }
+});
+
+// ---------- Plein écran (mode manette) ----------
+ipcMain.handle('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); });
 
 // ---------- Actus (via Steam) ----------
 const newsCache = new Map();
@@ -851,7 +1081,7 @@ function runDetached(file, args = [], cwd) {
 
 const splitArgs = (s) => (String(s || '').match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/^"|"$/g, ''));
 
-ipcMain.handle('games:launch', async (_e, id, opts = {}) => {
+async function launchGame(id, opts = {}) {
   const data = loadData();
   const g = allGames(data).find(x => x.id === id);
   if (!g) return { error: 'Jeu introuvable, essaie de rescanner.' };
@@ -862,6 +1092,8 @@ ipcMain.handle('games:launch', async (_e, id, opts = {}) => {
   if (hour >= 0 && hour < 5) data.flags.nightOwl = true;
   if (opts.fromWheel) data.flags.wheelLaunch = true;
   saveData(data);
+  updateTray();
+  if (opts.fromTray && win && !win.isDestroyed()) win.webContents.send('games:changed');
 
   const done = () => { if (data.settings.minimizeOnLaunch) win.minimize(); };
 
@@ -920,7 +1152,9 @@ ipcMain.handle('games:launch', async (_e, id, opts = {}) => {
   } catch (e) {
     return { error: `Impossible de lancer le jeu (${g.source}). Le launcher de cette plateforme est-il installé ?` };
   }
-});
+}
+
+ipcMain.handle('games:launch', (_e, id, opts = {}) => launchGame(id, opts));
 
 // ---------- Paramètres ----------
 ipcMain.handle('settings:get', () => ({
@@ -933,6 +1167,11 @@ ipcMain.handle('settings:set', (_e, key, value) => {
   if (key === 'openAtLogin') return app.setLoginItemSettings({ openAtLogin: !!value });
   const data = loadData();
   data.settings[key] = value;
+  if (key === 'sgdbKey') {
+    // nouvelle clé : on retente les jeux sans jaquette
+    for (const id of Object.keys(data.gridArt)) if (!data.gridArt[id]) delete data.gridArt[id];
+  }
   saveData(data);
+  if (key === 'steamId') wishCache = null;
 
 });

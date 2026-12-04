@@ -17,4 +17,9 @@ Ensuite Pulse se met à jour tout seul.
 - 22 trophées Pulse
 - Roue « À quoi je joue ? »
 - Thèmes (Néon, Rouge, Clair, Perso), fond animé, sons
+- Accueil avec les jeux gratuits Epic et les promos de ta liste de souhaits Steam
+- Jaquettes automatiques (Steam + SteamGridDB)
+- Mode manette plein écran
+- Récap de la semaine
+- Icône près de l'horloge avec les jeux récents
 - Mises à jour automatiques
