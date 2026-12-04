@@ -50,7 +50,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ethan77340/pulse-launcher.git"
+    "url": "https://github.com/ShadowPulsOff/pulse-launcher.git"
   },
   "dependencies": {
     "electron-updater": "latest"
