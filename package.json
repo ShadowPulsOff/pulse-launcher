@@ -10,8 +10,8 @@
     "build": "electron-builder --win"
   },
   "devDependencies": {
-    "electron": "latest",
-    "electron-builder": "latest"
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
   },
   "build": {
     "appId": "com.ethan.pulselauncher",
@@ -53,6 +53,6 @@
     "url": "https://github.com/ShadowPulsOff/pulse-launcher.git"
   },
   "dependencies": {
-    "electron-updater": "latest"
+    "electron-updater": "^6.3.0"
   }
 }
