@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: file: data:; style-src 'self'; script-src 'self'">
+  <title>Pulse Launcher</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Fond animé -->
+  <div id="bg" class="bg"><div class="bg-layer"></div><div class="bg-layer"></div></div>
+
+  <!-- Barre du haut (sert aussi à déplacer la fenêtre) -->
+  <header class="topbar">
+    <div class="brand"><img src="../assets/icon.png" alt=""><span>Pulse</span></div>
+    <label class="searchbox">
+      <i data-icon="search" data-size="18"></i>
+      <input id="search" type="search" placeholder="Rechercher un jeu" autocomplete="off" spellcheck="false">
+      <kbd>Ctrl K</kbd>
+    </label>
+    <button id="update-pill" class="update-pill" hidden></button>
+  </header>
+
+  <div class="app">
+    <!-- Barre d'icônes -->
+    <nav class="rail" id="nav">
+      <button data-view="home" class="active" title="Accueil"><i data-icon="home" data-size="22"></i><span>Accueil</span></button>
+      <button data-view="library" title="Bibliothèque"><i data-icon="library" data-size="22"></i><span>Jeux</span></button>
+      <button data-view="stats" title="Stats"><i data-icon="stats" data-size="22"></i><span>Stats</span></button>
+      <button data-view="trophies" title="Trophées"><i data-icon="trophy" data-size="22"></i><span>Trophées</span></button>
+
+      <div class="rail-spacer"></div>
+
+      <button id="open-wheel" class="rail-action" title="À quoi je joue ?"><i data-icon="dice" data-size="22"></i><span>Hasard</span></button>
+      <button id="add" class="rail-action add" title="Ajouter un jeu"><i data-icon="plus" data-size="22"></i><span>Ajouter</span></button>
+      <button id="open-settings" class="rail-action" title="Paramètres"><i data-icon="settings" data-size="22"></i><span>Réglages</span></button>
+    </nav>
+
+    <main>
+      <!-- Accueil -->
+      <section id="view-home" class="view view-home">
+        <div id="hero" class="hero"></div>
+        <div class="home-content">
+          <div class="row-block">
+            <div class="row-head"><h2>Continuer à jouer</h2></div>
+            <div id="recent" class="row"></div>
+          </div>
+          <div id="kpis" class="kpis"></div>
+          <div class="row-block">
+            <div class="row-head"><h2>Tes favoris</h2></div>
+            <div id="favs" class="row"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bibliothèque -->
+      <section id="view-library" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1 id="lib-title">Bibliothèque</h1>
+            <p class="page-sub" id="lib-sub"></p>
+          </div>
+          <div class="tools">
+            <select id="sort" title="Trier">
+              <option value="recent">Joués récemment</option>
+              <option value="az">A → Z</option>
+              <option value="time">Temps de jeu</option>
+            </select>
+            <input id="size" type="range" min="130" max="260" value="180" title="Taille des jaquettes">
+            <button id="rescan" class="icon-btn" title="Rescanner les jeux"><i data-icon="refresh" data-size="18"></i></button>
+          </div>
+        </div>
+
+        <div class="chips" id="chips">
+          <button class="chip-f active" data-filter="all">Tous<b data-count="all"></b></button>
+          <button class="chip-f" data-filter="fav"><i data-icon="star" data-size="14"></i>Favoris<b data-count="fav"></b></button>
+          <button class="chip-f" data-filter="steam" data-platform><i class="dot steam"></i>Steam<b data-count="steam"></b></button>
+          <button class="chip-f" data-filter="epic" data-platform><i class="dot epic"></i>Epic Games<b data-count="epic"></b></button>
+          <button class="chip-f" data-filter="xbox" data-platform><i class="dot xbox"></i>Xbox<b data-count="xbox"></b></button>
+          <button class="chip-f" data-filter="ubisoft" data-platform><i class="dot ubisoft"></i>Ubisoft<b data-count="ubisoft"></b></button>
+          <button class="chip-f" data-filter="ea" data-platform><i class="dot ea"></i>EA<b data-count="ea"></b></button>
+          <button class="chip-f" data-filter="rockstar" data-platform><i class="dot rockstar"></i>Rockstar<b data-count="rockstar"></b></button>
+          <button class="chip-f" data-filter="battlenet" data-platform><i class="dot battlenet"></i>Battle.net<b data-count="battlenet"></b></button>
+          <button class="chip-f" data-filter="riot" data-platform><i class="dot riot"></i>Riot Games<b data-count="riot"></b></button>
+          <button class="chip-f" data-filter="gog" data-platform><i class="dot gog"></i>GOG<b data-count="gog"></b></button>
+          <button class="chip-f" data-filter="manual" data-platform><i class="dot manual"></i>Mes jeux<b data-count="manual"></b></button>
+          <button class="chip-f" data-filter="hidden" id="nav-hidden" hidden><i data-icon="eyeOff" data-size="14"></i>Masqués<b data-count="hidden"></b></button>
+        </div>
+
+        <p id="empty" class="empty" hidden></p>
+        <div id="grid" class="grid"></div>
+      </section>
+
+      <!-- Stats -->
+      <section id="view-stats" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Tes stats</h1>
+            <p class="page-sub">Tes sessions depuis l'installation de Pulse</p>
+          </div>
+        </div>
+        <div id="stats-kpis" class="kpis"></div>
+        <div class="panels">
+          <div class="panel wide">
+            <div class="panel-head">
+              <h2>Heures de jeu par semaine</h2>
+              <span class="muted small">12 dernières semaines</span>
+            </div>
+            <div id="chart-weeks" class="chart"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Top 5 des jeux</h2><span class="muted small">temps total</span></div>
+            <div id="chart-top" class="chart"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Calendrier de jeu</h2><span class="muted small">20 dernières semaines</span></div>
+            <div id="chart-cal" class="chart"></div>
+          </div>
+        </div>
+        <p class="muted small note">Temps suivi : Steam, et les jeux des autres plateformes dont Pulse reconnaît le programme. Pulse doit être ouvert ou réduit pendant que tu joues.</p>
+      </section>
+
+      <!-- Trophées -->
+      <section id="view-trophies" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Trophées</h1>
+            <p class="page-sub">Débloque-les en jouant avec Pulse</p>
+          </div>
+        </div>
+        <div id="trophies"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Fiche d'un jeu -->
+  <div id="details" class="overlay" hidden></div>
+
+  <!-- Roue -->
+  <div id="wheel" class="overlay" hidden>
+    <div class="modal wheel-modal">
+      <button class="close" data-close title="Fermer">✕</button>
+      <h2>À quoi je joue ?</h2>
+      <p class="sub">Lance la roue, elle choisit pour toi.</p>
+      <div class="wheel-box">
+        <div class="wheel-pointer"></div>
+        <svg id="wheel-svg" class="wheel-svg" viewBox="-210 -210 420 420"></svg>
+        <button id="wheel-spin" class="wheel-hub">GO</button>
+      </div>
+      <div class="wheel-options">
+        <label><input type="checkbox" id="wheel-favs"> Favoris seulement</label>
+        <label><input type="checkbox" id="wheel-new"> Jeux peu joués</label>
+      </div>
+      <div id="wheel-result" class="wheel-result" hidden></div>
+    </div>
+  </div>
+
+  <!-- Paramètres -->
+  <div id="settings" class="overlay" hidden>
+    <div class="modal settings-modal">
+      <button class="close" data-close title="Fermer">✕</button>
+      <h2>Réglages</h2>
+
+      <div class="set-section">
+        <h3>Apparence</h3>
+        <div class="theme-chips" id="theme-chips">
+          <button class="chip" data-theme="neon"><span class="swatch sw-neon"></span>Néon</button>
+          <button class="chip" data-theme="rouge"><span class="swatch sw-rouge"></span>Rouge</button>
+          <button class="chip" data-theme="clair"><span class="swatch sw-clair"></span>Clair</button>
+          <button class="chip" data-theme="perso"><span class="swatch sw-perso"></span>Perso</button>
+        </div>
+        <div class="custom-colors" id="custom-colors" hidden>
+          <label><input type="color" id="set-c1"> Couleur principale</label>
+          <label><input type="color" id="set-c2"> Couleur secondaire</label>
+        </div>
+        <label class="switch-row">
+          <span>Fond animé (image du jeu en arrière-plan)</span>
+          <input type="checkbox" id="set-bg">
+        </label>
+      </div>
+
+      <div class="set-section">
+        <h3>Sons</h3>
+        <label class="switch-row">
+          <span>Sons de l'interface</span>
+          <input type="checkbox" id="set-sounds">
+        </label>
+        <div class="range-row">
+          <span>Volume</span>
+          <input type="range" id="set-volume" min="0" max="1" step="0.05">
+        </div>
+      </div>
+
+      <div class="set-section">
+        <h3>Discord <span id="discord-status" class="status-pill"></span></h3>
+        <label class="switch-row">
+          <span>Afficher le jeu en cours sur mon profil Discord</span>
+          <input type="checkbox" id="set-discord">
+        </label>
+        <div class="text-row">
+          <span>ID d'application Discord</span>
+          <input type="text" id="set-discord-id" placeholder="ex. 1312345678901234567" spellcheck="false">
+          <div class="help">
+            À faire une seule fois :
+            <ol>
+              <li>Va sur <button class="linklike" data-url="https://discord.com/developers/applications">discord.com/developers/applications</button> et clique sur « New Application ».</li>
+              <li>Appelle-la <b>Pulse Launcher</b> (c'est ce nom qui s'affichera sur ton profil).</li>
+              <li>Copie l'« Application ID » et colle-le ci-dessus.</li>
+              <li>Bonus : dans « Rich Presence → Art Assets », ajoute le logo Pulse avec le nom <b>pulse</b>.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-section">
+        <h3>Mises à jour</h3>
+        <div class="range-row">
+          <span id="update-text">Pulse se met à jour tout seul.</span>
+          <button id="update-check" class="ghost">Vérifier maintenant</button>
+        </div>
+      </div>
+
+      <div class="set-section">
+        <h3>Général</h3>
+        <label class="switch-row">
+          <span>Réduire Pulse quand un jeu se lance</span>
+          <input type="checkbox" id="set-minimize">
+        </label>
+        <label class="switch-row">
+          <span>Lancer Pulse au démarrage de Windows</span>
+          <input type="checkbox" id="set-login">
+        </label>
+        <button id="set-rescan" class="ghost wide">Rescanner tous les jeux</button>
+        <p class="muted small" id="version"></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="unlock" hidden></div>
+  <div id="tooltip" class="tooltip" hidden></div>
+  <div id="toast" hidden></div>
+  <script src="icons.js"></script>
+  <script src="sounds.js"></script>
+  <script src="trophies.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

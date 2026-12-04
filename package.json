@@ -1,0 +1,58 @@
+{
+  "name": "pulse-launcher",
+  "productName": "Pulse Launcher",
+  "version": "0.7.0",
+  "description": "Pulse Launcher - launcher de jeux pour Windows",
+  "main": "main.js",
+  "author": "Ethan Da Costa",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "com.ethan.pulselauncher",
+    "productName": "Pulse Launcher",
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Pulse Launcher",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ethan77340",
+        "repo": "pulse-launcher",
+        "releaseType": "release"
+      }
+    ],
+    "artifactName": "Pulse-Launcher-Setup-${version}.${ext}",
+    "files": [
+      "**/*",
+      "!dist/**",
+      "!*.bat",
+      "!LISEZ-MOI.md",
+      "!.github/**"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ethan77340/pulse-launcher.git"
+  },
+  "dependencies": {
+    "electron-updater": "latest"
+  }
+}

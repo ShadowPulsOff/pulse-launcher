@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>Pulse Launcher</title>
+  <link rel="stylesheet" href="splash.css">
+</head>
+<body>
+  <div class="card">
+    <div class="stars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+    <svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true">
+      <defs>
+        <linearGradient id="g" x1="260" y1="0" x2="780" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#28f0ff"/>
+          <stop offset="1" stop-color="#b250ff"/>
+        </linearGradient>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="16" result="b1"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b2"/>
+          <feMerge><feMergeNode in="b1"/><feMergeNode in="b1"/><feMergeNode in="b2"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <mask id="gap">
+          <rect width="1024" height="1024" fill="#fff"/>
+          <polyline points="70,520 250,520 290,480 330,575 385,330 445,700 505,410 548,560 585,520 955,520"
+                    fill="none" stroke="#000" stroke-width="70" stroke-linejoin="round" stroke-linecap="round"/>
+        </mask>
+      </defs>
+
+      <g filter="url(#glow)" fill="none" stroke="url(#g)" stroke-linecap="round" stroke-linejoin="round">
+        <path class="p" mask="url(#gap)" pathLength="100" stroke-width="44"
+              d="M372,830 L372,240 L560,240 A175,175 0 0 1 560,590 L372,590"/>
+        <polyline class="pulse" pathLength="100" stroke-width="24"
+                  points="70,520 250,520 290,480 330,575 385,330 445,700 505,410 548,560 585,520 955,520"/>
+        <polyline class="pulse-core" pathLength="100" stroke-width="7" stroke="#eaffff"
+                  points="70,520 250,520 290,480 330,575 385,330 445,700 505,410 548,560 585,520 955,520"/>
+      </g>
+    </svg>
+
+    <div class="name">PULSE <span>LAUNCHER</span></div>
+    <div class="bar"><div></div></div>
+  </div>
+</body>
+</html>
