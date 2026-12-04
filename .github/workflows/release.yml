@@ -35,7 +35,18 @@ jobs:
       - name: Installer les outils
         run: npm install
 
-      - name: Fabriquer et publier l'installateur
-        run: npx electron-builder --win --publish always
+      - name: Fabriquer l'installateur
+        run: npx electron-builder --win --publish never
+
+      - name: Publier la version
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          ls dist
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --clobber
+          else
+            gh release create "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --title "$VERSION" --notes "Pulse Launcher $VERSION"
+          fi
