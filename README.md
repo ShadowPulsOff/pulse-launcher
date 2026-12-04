@@ -17,5 +17,4 @@ Ensuite Pulse se met à jour tout seul.
 - 22 trophées Pulse
 - Roue « À quoi je joue ? »
 - Thèmes (Néon, Rouge, Clair, Perso), fond animé, sons
-- Discord Rich Presence
 - Mises à jour automatiques
