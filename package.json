@@ -4,7 +4,7 @@
   "version": "0.7.0",
   "description": "Pulse Launcher - launcher de jeux pour Windows",
   "main": "main.js",
-  "author": "Ethan Da Costa",
+  "author": "ShadowPulsOff",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win"
@@ -34,7 +34,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "ethan77340",
+        "owner": "ShadowPulsOff",
         "repo": "pulse-launcher",
         "releaseType": "release"
       }
