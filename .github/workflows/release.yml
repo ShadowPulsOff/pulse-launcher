@@ -2,7 +2,8 @@ name: Build et publication
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json']
   workflow_dispatch:
 
 permissions:
@@ -17,6 +18,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Creer l'etiquette de version
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "L'etiquette v$VERSION existe deja"
+          else
+            git tag "v$VERSION"
+            git push origin "v$VERSION"
+          fi
 
       - name: Installer les outils
         run: npm install
