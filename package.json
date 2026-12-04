@@ -1,7 +1,7 @@
 {
   "name": "pulse-launcher",
   "productName": "Pulse Launcher",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Pulse Launcher - launcher de jeux pour Windows",
   "main": "main.js",
   "author": "Ethan Da Costa",

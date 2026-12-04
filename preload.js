@@ -18,7 +18,6 @@ contextBridge.exposeInMainWorld('api', {
   setFlag: (key, value) => ipcRenderer.invoke('flags:set', key, value),
   unlockBadges: (ids) => ipcRenderer.invoke('badges:unlock', ids),
   setTitleBar: (color, symbolColor) => ipcRenderer.invoke('titlebar:set', color, symbolColor),
-  discordStatus: () => ipcRenderer.invoke('discord:status'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSetting: (key, value) => ipcRenderer.invoke('settings:set', key, value),
   onChanged: (cb) => ipcRenderer.on('games:changed', cb),

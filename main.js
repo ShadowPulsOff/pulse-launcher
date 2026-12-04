@@ -5,10 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawn, execFile, execSync } = require('child_process');
 const { pathToFileURL } = require('url');
-const { DiscordPresence } = require('./discord');
 
-const presence = new DiscordPresence();
-let nowPlaying = null; // { id, start, pending, launchedAt }
 
 let win;
 let splash;
@@ -60,7 +57,6 @@ function loadData() {
     minimizeOnLaunch: true,
     theme: 'neon', customPrimary: '#22d3ee', customSecondary: '#8b5cf6',
     animatedBg: true, sounds: true, volume: 0.5,
-    discord: false, discordClientId: '',
     ...(saved.settings || {})
   };
   return data;
@@ -544,7 +540,6 @@ async function watchTick() {
       changed = true;
     }
     if (changed) saveData(data);
-    updatePresence(runningGames, data);
 
     // Steam : relit son compteur toutes les 2 minutes
     let steamChanged = false;
@@ -556,54 +551,6 @@ async function watchTick() {
 
     if ((changed || steamChanged) && win && !win.isDestroyed()) win.webContents.send('games:changed');
   } catch {}
-}
-
-// =====================================================================
-// Discord : affiche le jeu en cours
-// =====================================================================
-const PLATFORM_NAME = {
-  steam: 'Steam', epic: 'Epic Games', xbox: 'Xbox', ubisoft: 'Ubisoft Connect', ea: 'EA App',
-  rockstar: 'Rockstar', battlenet: 'Battle.net', riot: 'Riot Games', gog: 'GOG', manual: 'PC'
-};
-
-function gameImage(g, data) {
-  const appid = g.appid || data.autoCovers[g.id];
-  return appid ? `${STEAM_CDN}/${appid}/header.jpg` : 'pulse';
-}
-
-function showOnDiscord(g, start, data) {
-  if (!data.settings.discord) return presence.setActivity(null);
-  presence.setActivity({
-    details: (data.names[g.id] || g.name).slice(0, 120),
-    state: `via Pulse Launcher · ${PLATFORM_NAME[g.source] || 'PC'}`,
-    timestamps: { start },
-    assets: {
-      large_image: gameImage(g, data),
-      large_text: (data.names[g.id] || g.name).slice(0, 120),
-      small_image: 'pulse',
-      small_text: 'Pulse Launcher'
-    },
-    instance: false
-  });
-}
-
-function updatePresence(runningGames, data) {
-  const now = Date.now();
-  // Jeu déjà affiché et toujours lancé : on garde
-  let current = nowPlaying && runningGames.find(g => g.id === nowPlaying.id);
-  if (!current && runningGames.length) {
-    current = runningGames[0];
-    nowPlaying = { id: current.id, start: now };
-  }
-  if (current) {
-    nowPlaying.pending = false;
-    showOnDiscord(current, nowPlaying.start, data);
-    return;
-  }
-  // Jeu lancé depuis Pulse mais pas encore vu (3 min de marge, ex. launcher qui se met à jour)
-  if (nowPlaying && nowPlaying.pending && now - nowPlaying.launchedAt < 180000) return;
-  nowPlaying = null;
-  presence.setActivity(null);
 }
 
 // =====================================================================
@@ -696,19 +643,16 @@ ipcMain.handle('update:check', async () => {
 });
 ipcMain.handle('update:install', () => {
   if (autoUpdater && updateState.state === 'ready') {
-    presence.disconnect();
     autoUpdater.quitAndInstall(false, true);
   }
 });
 
 app.whenReady().then(() => {
-  const s = loadData().settings;
-  if (s.discord) presence.setClientId(s.discordClientId);
   createWindow();
   setupUpdater();
   setInterval(watchTick, WATCH_EVERY);
 });
-app.on('window-all-closed', () => { presence.disconnect(); app.quit(); });
+app.on('window-all-closed', () => app.quit());
 
 // =====================================================================
 // Actions demandées par l'interface
@@ -833,7 +777,6 @@ ipcMain.handle('titlebar:set', (_e, color, symbolColor) => {
   try { win.setBackgroundColor(color); } catch {}
 });
 
-ipcMain.handle('discord:status', () => presence.status);
 
 // ---------- Gestion des jeux ----------
 ipcMain.handle('games:add', async () => {
@@ -920,8 +863,6 @@ ipcMain.handle('games:launch', async (_e, id, opts = {}) => {
   if (opts.fromWheel) data.flags.wheelLaunch = true;
   saveData(data);
 
-  nowPlaying = { id, start: Date.now(), pending: true, launchedAt: Date.now() };
-  showOnDiscord(g, nowPlaying.start, data);
   const done = () => { if (data.settings.minimizeOnLaunch) win.minimize(); };
 
   try {
@@ -994,14 +935,4 @@ ipcMain.handle('settings:set', (_e, key, value) => {
   data.settings[key] = value;
   saveData(data);
 
-  if (key === 'discord' || key === 'discordClientId') {
-    if (data.settings.discord) {
-      presence.setClientId(data.settings.discordClientId);
-      const g = nowPlaying && allGames(data).find(x => x.id === nowPlaying.id);
-      if (g) showOnDiscord(g, nowPlaying.start, data);
-    } else {
-      presence.setActivity(null);
-      presence.setClientId('');
-    }
-  }
 });

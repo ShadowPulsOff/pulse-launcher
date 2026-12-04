@@ -1,4 +1,4 @@
-# Pulse Launcher — v0.7
+# Pulse Launcher — v0.7.1
 
 Launcher de jeux pour Windows.
 
@@ -20,24 +20,12 @@ Launcher de jeux pour Windows.
 - **Thèmes** : Néon, Rouge, Clair ou Perso (tu choisis tes 2 couleurs). Dans Paramètres → Apparence.
 - **Fond animé** : l'image du jeu survolé, floutée, en arrière-plan.
 - **Sons** au survol, au clic, au lancement d'un jeu et pour les trophées (désactivables, volume réglable).
-- **Discord** : tes potes voient « Pulse Launcher — <ton jeu> » sur ton profil.
-
-## Activer Discord (une seule fois)
-
-1. Va sur https://discord.com/developers/applications et clique sur « New Application ».
-2. Appelle-la **Pulse Launcher** (c'est ce nom qui s'affiche sur ton profil).
-3. Copie l'« Application ID ».
-4. Dans Pulse : Paramètres → Discord → colle l'ID et active l'option.
-5. Bonus : dans « Rich Presence → Art Assets » de ton application Discord, ajoute `assets/icon.png`
-   avec le nom **pulse** pour avoir le logo Pulse sur ton profil.
-
-L'appli Discord doit être ouverte sur le PC (pas seulement dans le navigateur).
 
 ## Installer / mettre à jour
 
 - **Mises à jour automatiques** : Pulse vérifie au démarrage (puis toutes les 4 h) s'il existe une nouvelle version
   sur GitHub, la télécharge et propose de redémarrer (bouton en haut de la fenêtre).
-- **Première installation** : télécharge le Setup depuis https://github.com/ethan77340/pulse-launcher/releases/latest
+- **Première installation** : télécharge le Setup depuis https://github.com/ShadowPulsOff/pulse-launcher/releases/latest
 - Fabrication manuelle (si besoin) : `CREER-L-INSTALLATEUR.bat`.
 
 ## Bon à savoir
@@ -59,7 +47,6 @@ L'appli Discord doit être ouverte sur le PC (pas seulement dans le navigateur).
 | `src/sounds.js` | Les sons (fabriqués en direct, pas de fichiers audio) |
 | `src/icons.js` | Les icônes de l'interface |
 | `src/trophies.js` | La liste des trophées et leur calcul |
-| `discord.js` | La connexion à Discord |
 | `assets/icon.png`, `assets/icon.ico` | Le logo |
 
 Tes données sont dans `%APPDATA%\Pulse Launcher\jeux.json`.

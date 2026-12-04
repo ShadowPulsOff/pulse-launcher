@@ -839,35 +839,14 @@ function syncSettingsUI() {
   $('set-bg').checked = settings.animatedBg !== false;
   $('set-sounds').checked = settings.sounds !== false;
   $('set-volume').value = settings.volume ?? 0.5;
-  $('set-discord').checked = !!settings.discord;
-  $('set-discord-id').value = settings.discordClientId || '';
   $('set-minimize').checked = !!settings.minimizeOnLaunch;
   $('set-login').checked = !!settings.openAtLogin;
   $('version').textContent = `Pulse Launcher v${settings.version}`;
 }
 
-const DISCORD_STATUS = {
-  off: ['Désactivé', ''],
-  connecting: ['Connexion…', ''],
-  connected: ['Connecté', 'ok'],
-  absent: ['Discord fermé', ''],
-  refused: ['ID refusé', '']
-};
-let discordPoll = null;
-async function updateDiscordStatus() {
-  const pill = $('discord-status');
-  const status = settings.discord ? await window.api.discordStatus() : 'off';
-  const [text, cls] = DISCORD_STATUS[status] || DISCORD_STATUS.off;
-  pill.textContent = text;
-  pill.className = `status-pill ${cls}`;
-}
-
 $('open-settings').addEventListener('click', async () => {
   settings = await window.api.getSettings();
   syncSettingsUI();
-  updateDiscordStatus();
-  clearInterval(discordPoll);
-  discordPoll = setInterval(() => { if ($('settings').hidden) clearInterval(discordPoll); else updateDiscordStatus(); }, 2000);
   $('settings').hidden = false;
   Sound.open();
 });
@@ -896,17 +875,6 @@ $('set-sounds').addEventListener('change', async (e) => { await saveSetting('sou
 $('set-volume').addEventListener('input', (e) => { settings.volume = Number(e.target.value); applyAppearance(); });
 $('set-volume').addEventListener('change', (e) => { saveSetting('volume', Number(e.target.value)); Sound.win(); });
 
-$('set-discord').addEventListener('change', async (e) => {
-  if (e.target.checked && !/^\d{15,22}$/.test($('set-discord-id').value.trim())) {
-    showToast("Colle d'abord ton ID d'application Discord (voir les étapes juste en dessous).");
-  }
-  await saveSetting('discord', e.target.checked);
-  updateDiscordStatus();
-});
-$('set-discord-id').addEventListener('change', async (e) => {
-  await saveSetting('discordClientId', e.target.value.trim());
-  updateDiscordStatus();
-});
 document.querySelectorAll('[data-url]').forEach(b => b.addEventListener('click', () => window.api.openUrl(b.dataset.url)));
 
 $('set-minimize').addEventListener('change', (e) => saveSetting('minimizeOnLaunch', e.target.checked));
