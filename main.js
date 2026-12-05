@@ -1,6 +1,6 @@
 // Pulse Launcher — partie "cerveau" : fenêtres, détection des jeux, lancement,
 // suivi du temps de jeu, actus, sauvegarde.
-const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile, execSync } = require('child_process');
@@ -61,6 +61,11 @@ function loadData() {
     theme: 'neon', customPrimary: '#22d3ee', customSecondary: '#8b5cf6',
     animatedBg: true, sounds: true, volume: 0.5,
     closeToTray: true, sgdbKey: '', steamId: '',
+    breakReminder: true, breakMinutes: 120, steamUpdates: true,
+    bgMode: saved.settings && saved.settings.animatedBg === false ? 'none' : 'game',
+    bgImage: '', bgBlur: 60, bgOpacity: 0.38,
+    font: 'moderne', zoom: 1, density: 'confortable', radius: 16,
+    glass: true, motion: true, glow: true,
     ...(saved.settings || {})
   };
   return data;
@@ -162,6 +167,11 @@ function scanSteam() {
       try {
         const st = dig(parseVdf(fs.readFileSync(path.join(dir, f), 'utf8')), 'appstate') || {};
         const { appid, name, installdir } = st;
+        // Mise à jour en attente : Steam a repéré une nouvelle version pas encore téléchargée
+        const flags = parseInt(st.stateflags, 10) || 0;
+        const target = st.targetbuildid && st.targetbuildid !== '0' ? st.targetbuildid : null;
+        const updatePending = !!(flags & 2) || (!!target && target !== st.buildid);
+        const left = (parseInt(st.bytestodownload, 10) || 0) - (parseInt(st.bytesdownloaded, 10) || 0);
         if (!appid || !name || STEAM_IGNORE.has(appid)) continue;
         if (/redistributable|proton|steam linux runtime|steamworks|steamvr/i.test(name)) continue;
         games.set(appid, {
@@ -172,6 +182,8 @@ function scanSteam() {
           folder: installdir ? path.join(dir, 'common', installdir) : null,
           playtime: stats[appid]?.playtime || 0,
           lastPlayed: stats[appid]?.lastPlayed || 0,
+          updatePending,
+          updateSize: updatePending && left > 0 ? left : 0,
           ...steamArt(appid)
         });
       } catch {}
@@ -525,6 +537,40 @@ function runningProcesses() {
   });
 }
 
+// ---------- Rappel de pause ----------
+const sessions = new Map(); // id -> { start, lastSeen, reminded }
+
+function checkBreaks(runningGames, data) {
+  const now = Date.now();
+  for (const g of runningGames) {
+    const s = sessions.get(g.id);
+    if (!s || now - s.lastSeen > 5 * 60000) sessions.set(g.id, { start: now, lastSeen: now, reminded: 0 });
+    else s.lastSeen = now;
+  }
+  for (const [id, s] of sessions) if (now - s.lastSeen > 5 * 60000) sessions.delete(id);
+
+  if (!data.settings.breakReminder || !Notification.isSupported()) return;
+  const every = Math.max(30, Number(data.settings.breakMinutes) || 120) * 60000;
+  for (const g of runningGames) {
+    const s = sessions.get(g.id);
+    const elapsed = now - s.start;
+    if (elapsed >= every * (s.reminded + 1)) {
+      s.reminded++;
+      const h = Math.floor(elapsed / 3600000);
+      const min = Math.round((elapsed % 3600000) / 60000);
+      const duree = h ? `${h} h${min ? ` ${String(min).padStart(2, '0')}` : ''}` : `${min} min`;
+      new Notification({
+        title: 'Petite pause ? 🙂',
+        body: `Ça fait ${duree} que tu joues à ${data.names[g.id] || g.name}. Bois un verre d'eau, étire-toi et repose tes yeux !`,
+        icon: path.join(__dirname, 'assets', 'icon.png'),
+        silent: false
+      }).show();
+    }
+  }
+}
+
+let lastFullSteamScan = Date.now();
+
 async function watchTick() {
   try {
     if (!scanCache) return;
@@ -544,6 +590,20 @@ async function watchTick() {
       changed = true;
     }
     if (changed) saveData(data);
+    checkBreaks(runningGames, data);
+
+    // Steam : relit les manifestes toutes les 10 min (mises à jour en attente)
+    if (Date.now() - lastFullSteamScan > 10 * 60000) {
+      lastFullSteamScan = Date.now();
+      const before = JSON.stringify(scanCache.filter(g => g.source === 'steam').map(g => [g.id, g.updatePending]));
+      const fresh = scanSteam();
+      if (JSON.stringify(fresh.map(g => [g.id, g.updatePending])) !== before) {
+        fresh.forEach(g => { g.exes = (scanCache.find(x => x.id === g.id) || {}).exes || g.exes; });
+        scanCache = [...fresh, ...scanCache.filter(g => g.source !== 'steam')];
+        saveScanCache(scanCache);
+        if (win && !win.isDestroyed()) win.webContents.send('games:changed');
+      }
+    }
 
     // Steam : relit son compteur toutes les 2 minutes
     let steamChanged = false;
@@ -705,6 +765,8 @@ function createTray() {
   tray.on('double-click', showWindow);
   updateTray();
 }
+
+app.setAppUserModelId('com.ethan.pulselauncher'); // nécessaire pour les notifications Windows
 
 // Une seule fenêtre Pulse à la fois : relancer Pulse réaffiche la fenêtre existante
 if (!app.requestSingleInstanceLock()) {
@@ -937,6 +999,21 @@ ipcMain.handle('steam:deals', async (_e, force) => {
     return { items: [], reason: 'error' };
   }
 });
+
+// ---------- Personnalisation ----------
+ipcMain.handle('pick:image', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Choisis une image de fond',
+    filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }],
+    properties: ['openFile']
+  });
+  return r.canceled || !r.filePaths[0] ? null : pathToFileURL(r.filePaths[0]).href;
+});
+ipcMain.handle('window:zoom', (_e, factor) => {
+  const f = Math.min(1.4, Math.max(0.7, Number(factor) || 1));
+  if (win) win.webContents.setZoomFactor(f);
+});
+ipcMain.handle('open:steamDownloads', () => shell.openExternal('steam://open/downloads'));
 
 // ---------- Plein écran (mode manette) ----------
 ipcMain.handle('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); });

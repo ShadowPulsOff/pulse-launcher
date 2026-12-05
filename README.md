@@ -17,7 +17,9 @@ Ensuite Pulse se met à jour tout seul.
 - Backlog (En cours / À faire / Fini / Abandonné) avec les durées HowLongToBeat
 - 25 trophées Pulse
 - Roue « À quoi je joue ? »
-- Thèmes (Néon, Rouge, Clair, Perso), fond animé, sons
+- Personnalisation façon Discord : thèmes, couleurs d'accent, fond d'écran perso, police, taille, densité, arrondis, effets
+- Rappel de pause et mises à jour Steam en attente
+- Sons
 - Accueil avec les jeux gratuits Epic et les promos de ta liste de souhaits Steam
 - Jaquettes automatiques (Steam + SteamGridDB)
 - Mode manette plein écran

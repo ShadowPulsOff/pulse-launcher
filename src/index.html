@@ -48,6 +48,10 @@
             <div class="row-head"><h2>Continuer à jouer</h2></div>
             <div id="recent" class="row"></div>
           </div>
+          <div class="row-block" id="updates-block" hidden>
+            <div class="row-head"><h2>Mises à jour en attente</h2><button class="ghost small-btn" id="open-steam-dl">Ouvrir les téléchargements Steam</button></div>
+            <div id="updates-list" class="updates-list"></div>
+          </div>
           <div id="kpis" class="kpis"></div>
           <div class="row-block">
             <div class="row-head"><h2>Tes favoris</h2></div>
@@ -95,6 +99,7 @@
           <button class="chip-f" data-filter="riot" data-platform><i class="dot riot"></i>Riot Games<b data-count="riot"></b></button>
           <button class="chip-f" data-filter="gog" data-platform><i class="dot gog"></i>GOG<b data-count="gog"></b></button>
           <button class="chip-f" data-filter="manual" data-platform><i class="dot manual"></i>Mes jeux<b data-count="manual"></b></button>
+          <button class="chip-f" data-filter="updates" id="chip-updates" hidden><i data-icon="download" data-size="14"></i>Mises à jour<b data-count="updates"></b></button>
           <button class="chip-f" data-filter="hidden" id="nav-hidden" hidden><i data-icon="eyeOff" data-size="14"></i>Masqués<b data-count="hidden"></b></button>
         </div>
 
@@ -187,90 +192,152 @@
     </div>
   </div>
 
-  <!-- Paramètres -->
+  <!-- Réglages (façon Discord : catégories à gauche) -->
   <div id="settings" class="overlay" hidden>
     <div class="modal settings-modal">
-      <button class="close" data-close title="Fermer">✕</button>
-      <h2>Réglages</h2>
+      <aside class="set-nav" id="set-nav">
+        <div class="set-nav-title">Réglages</div>
+        <button data-cat="apparence" class="active"><i data-icon="palette" data-size="18"></i>Apparence</button>
+        <button data-cat="fond"><i data-icon="image" data-size="18"></i>Fond d'écran</button>
+        <button data-cat="texte"><i data-icon="type" data-size="18"></i>Texte et affichage</button>
+        <button data-cat="effets"><i data-icon="sparkles" data-size="18"></i>Effets</button>
+        <button data-cat="sons"><i data-icon="volume" data-size="18"></i>Sons</button>
+        <button data-cat="jeu"><i data-icon="gamepad" data-size="18"></i>Pendant le jeu</button>
+        <button data-cat="comptes"><i data-icon="link" data-size="18"></i>Steam et jaquettes</button>
+        <button data-cat="general"><i data-icon="settings" data-size="18"></i>Général</button>
+        <div class="set-nav-foot muted small" id="version"></div>
+      </aside>
 
-      <div class="set-section">
-        <h3>Apparence</h3>
-        <div class="theme-chips" id="theme-chips">
-          <button class="chip" data-theme="neon"><span class="swatch sw-neon"></span>Néon</button>
-          <button class="chip" data-theme="rouge"><span class="swatch sw-rouge"></span>Rouge</button>
-          <button class="chip" data-theme="clair"><span class="swatch sw-clair"></span>Clair</button>
-          <button class="chip" data-theme="perso"><span class="swatch sw-perso"></span>Perso</button>
-        </div>
-        <div class="custom-colors" id="custom-colors" hidden>
-          <label><input type="color" id="set-c1"> Couleur principale</label>
-          <label><input type="color" id="set-c2"> Couleur secondaire</label>
-        </div>
-        <label class="switch-row">
-          <span>Fond animé (image du jeu en arrière-plan)</span>
-          <input type="checkbox" id="set-bg">
-        </label>
-      </div>
+      <div class="set-content">
+        <button class="close" data-close title="Fermer (Échap)">✕</button>
 
-      <div class="set-section">
-        <h3>Sons</h3>
-        <label class="switch-row">
-          <span>Sons de l'interface</span>
-          <input type="checkbox" id="set-sounds">
-        </label>
-        <div class="range-row">
-          <span>Volume</span>
-          <input type="range" id="set-volume" min="0" max="1" step="0.05">
-        </div>
-      </div>
-
-      <div class="set-section">
-        <h3>Jaquettes</h3>
-        <div class="text-row">
-          <span>Clé SteamGridDB (pour les jeux hors Steam : Valorant, LoL…)</span>
-          <input type="text" id="set-sgdb" placeholder="Colle ta clé ici" spellcheck="false">
-          <div class="help">
-            Gratuit, à faire une seule fois :
-            <ol>
-              <li>Va sur <button class="linklike" data-url="https://www.steamgriddb.com/profile/preferences/api">steamgriddb.com/profile/preferences/api</button> et connecte-toi avec ton compte Steam.</li>
-              <li>Clique sur « Generate API Key », copie la clé et colle-la ci-dessus.</li>
-            </ol>
+        <!-- Apparence -->
+        <section class="set-page" data-page="apparence">
+          <h2>Apparence</h2>
+          <h3>Thème</h3>
+          <div class="theme-chips" id="theme-chips">
+            <button class="chip" data-theme="neon"><span class="swatch sw-neon"></span>Néon</button>
+            <button class="chip" data-theme="rouge"><span class="swatch sw-rouge"></span>Rouge</button>
+            <button class="chip" data-theme="clair"><span class="swatch sw-clair"></span>Clair</button>
+            <button class="chip" data-theme="perso"><span class="swatch sw-perso"></span>Perso</button>
           </div>
-        </div>
-      </div>
+          <h3>Couleurs d'accent</h3>
+          <p class="help">Un clic applique le thème « Perso » avec ces couleurs.</p>
+          <div class="accents" id="accents"></div>
+          <div class="custom-colors" id="custom-colors">
+            <label><input type="color" id="set-c1"> Couleur principale</label>
+            <label><input type="color" id="set-c2"> Couleur secondaire</label>
+          </div>
+          <h3>Aperçu</h3>
+          <div class="set-preview">
+            <div class="pv-card"><div class="pv-art"></div><div class="pv-lines"><b></b><span></span></div></div>
+            <button class="primary">▶ Jouer</button>
+            <button class="ghost">Détails</button>
+            <span class="pv-pill">Favori</span>
+          </div>
+        </section>
 
-      <div class="set-section">
-        <h3>Steam</h3>
-        <div class="text-row">
-          <span>ID Steam (optionnel : Pulse le trouve tout seul si Steam est installé)</span>
-          <input type="text" id="set-steamid" placeholder="ex. 76561198012345678" spellcheck="false">
-          <div class="help">Pour les promos, ta liste de souhaits doit être publique : Steam → ton profil → Modifier le profil → Confidentialité → « Détails du jeu » sur Public.</div>
-        </div>
-      </div>
+        <!-- Fond d'écran -->
+        <section class="set-page" data-page="fond" hidden>
+          <h2>Fond d'écran</h2>
+          <div class="seg seg-wide" id="bg-mode">
+            <button data-mode="game">Image du jeu (animée)</button>
+            <button data-mode="image">Mon image</button>
+            <button data-mode="none">Aucun</button>
+          </div>
+          <div class="bg-pick" id="bg-pick">
+            <div class="bg-thumb" id="bg-thumb"></div>
+            <button class="ghost" id="bg-choose">Choisir une image…</button>
+          </div>
+          <div class="range-row"><span>Flou</span><input type="range" id="set-blur" min="0" max="100" step="2"><output id="out-blur"></output></div>
+          <div class="range-row"><span>Visibilité</span><input type="range" id="set-opacity" min="0.1" max="0.9" step="0.02"><output id="out-opacity"></output></div>
+        </section>
 
-      <div class="set-section">
-        <h3>Mises à jour</h3>
-        <div class="range-row">
-          <span id="update-text">Pulse se met à jour tout seul.</span>
-          <button id="update-check" class="ghost">Vérifier maintenant</button>
-        </div>
-      </div>
+        <!-- Texte et affichage -->
+        <section class="set-page" data-page="texte" hidden>
+          <h2>Texte et affichage</h2>
+          <h3>Police</h3>
+          <div class="font-chips" id="font-chips">
+            <button data-font="moderne"><b class="f-moderne">Aa</b>Moderne</button>
+            <button data-font="gaming"><b class="f-gaming">Aa</b>Gaming</button>
+            <button data-font="douce"><b class="f-douce">Aa</b>Douce</button>
+            <button data-font="retro"><b class="f-retro">Aa</b>Rétro</button>
+          </div>
+          <div class="range-row"><span>Taille de l'interface</span><input type="range" id="set-zoom" min="0.8" max="1.3" step="0.05"><output id="out-zoom"></output></div>
+          <h3>Densité</h3>
+          <div class="seg seg-wide" id="set-density">
+            <button data-density="confortable">Confortable</button>
+            <button data-density="compacte">Compacte</button>
+          </div>
+          <div class="range-row"><span>Arrondi des coins</span><input type="range" id="set-radius" min="0" max="26" step="1"><output id="out-radius"></output></div>
+        </section>
 
-      <div class="set-section">
-        <h3>Général</h3>
-        <label class="switch-row">
-          <span>Réduire Pulse quand un jeu se lance</span>
-          <input type="checkbox" id="set-minimize">
-        </label>
-        <label class="switch-row">
-          <span>Fermer la fenêtre = ranger Pulse près de l'horloge</span>
-          <input type="checkbox" id="set-tray">
-        </label>
-        <label class="switch-row">
-          <span>Lancer Pulse au démarrage de Windows</span>
-          <input type="checkbox" id="set-login">
-        </label>
-        <button id="set-rescan" class="ghost wide">Rescanner tous les jeux</button>
-        <p class="muted small" id="version"></p>
+        <!-- Effets -->
+        <section class="set-page" data-page="effets" hidden>
+          <h2>Effets</h2>
+          <label class="switch-row"><span>Transparence (effet verre dépoli)</span><input type="checkbox" id="set-glass"></label>
+          <label class="switch-row"><span>Animations</span><input type="checkbox" id="set-motion"></label>
+          <label class="switch-row"><span>Lueurs autour des boutons et jaquettes</span><input type="checkbox" id="set-glow"></label>
+          <p class="help">Désactiver les effets rend Pulse plus léger sur les petits PC.</p>
+        </section>
+
+        <!-- Sons -->
+        <section class="set-page" data-page="sons" hidden>
+          <h2>Sons</h2>
+          <label class="switch-row"><span>Sons de l'interface</span><input type="checkbox" id="set-sounds"></label>
+          <div class="range-row"><span>Volume</span><input type="range" id="set-volume" min="0" max="1" step="0.05"><output id="out-volume"></output></div>
+        </section>
+
+        <!-- Pendant le jeu -->
+        <section class="set-page" data-page="jeu" hidden>
+          <h2>Pendant le jeu</h2>
+          <label class="switch-row"><span>Rappel de pause</span><input type="checkbox" id="set-break"></label>
+          <div class="range-row">
+            <span>M'envoyer un rappel toutes les</span>
+            <select id="set-break-min">
+              <option value="60">1 h</option>
+              <option value="90">1 h 30</option>
+              <option value="120">2 h</option>
+              <option value="180">3 h</option>
+            </select>
+          </div>
+          <p class="help">Une notification Windows apparaît quand tu joues sans t'arrêter. Si tu ne la vois pas en plein écran, vérifie l'« Assistant de concentration » de Windows (il peut masquer les notifications pendant les jeux).</p>
+          <label class="switch-row"><span>Me signaler les mises à jour Steam en attente</span><input type="checkbox" id="set-steam-updates"></label>
+          <label class="switch-row"><span>Réduire Pulse quand un jeu se lance</span><input type="checkbox" id="set-minimize"></label>
+        </section>
+
+        <!-- Steam et jaquettes -->
+        <section class="set-page" data-page="comptes" hidden>
+          <h2>Steam et jaquettes</h2>
+          <div class="text-row">
+            <span>Clé SteamGridDB (jaquettes des jeux hors Steam : Valorant, LoL…)</span>
+            <input type="text" id="set-sgdb" placeholder="Colle ta clé ici" spellcheck="false">
+            <div class="help">
+              Gratuit, à faire une seule fois :
+              <ol>
+                <li>Va sur <button class="linklike" data-url="https://www.steamgriddb.com/profile/preferences/api">steamgriddb.com/profile/preferences/api</button> et connecte-toi avec ton compte Steam.</li>
+                <li>Clique sur « Generate API Key », copie la clé et colle-la ci-dessus.</li>
+              </ol>
+            </div>
+          </div>
+          <div class="text-row">
+            <span>ID Steam (optionnel : Pulse le trouve tout seul si Steam est installé)</span>
+            <input type="text" id="set-steamid" placeholder="ex. 76561198012345678" spellcheck="false">
+            <div class="help">Pour les promos, ta liste de souhaits doit être publique : Steam → ton profil → Modifier le profil → Confidentialité → « Détails du jeu » sur Public.</div>
+          </div>
+        </section>
+
+        <!-- Général -->
+        <section class="set-page" data-page="general" hidden>
+          <h2>Général</h2>
+          <label class="switch-row"><span>Fermer la fenêtre = ranger Pulse près de l'horloge</span><input type="checkbox" id="set-tray"></label>
+          <label class="switch-row"><span>Lancer Pulse au démarrage de Windows</span><input type="checkbox" id="set-login"></label>
+          <div class="range-row">
+            <span id="update-text">Pulse se met à jour tout seul.</span>
+            <button id="update-check" class="ghost">Vérifier les mises à jour</button>
+          </div>
+          <button id="set-rescan" class="ghost wide">Rescanner tous les jeux</button>
+        </section>
       </div>
     </div>
   </div>

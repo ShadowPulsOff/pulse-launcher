@@ -31,5 +31,8 @@ contextBridge.exposeInMainWorld('api', {
   epicFree: () => ipcRenderer.invoke('epic:free'),
   steamDeals: (force) => ipcRenderer.invoke('steam:deals', force),
   setFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
+  pickImage: () => ipcRenderer.invoke('pick:image'),
+  setZoom: (f) => ipcRenderer.invoke('window:zoom', f),
+  openSteamDownloads: () => ipcRenderer.invoke('open:steamDownloads'),
   onBigPicture: (cb) => ipcRenderer.on('bigpicture:open', cb)
 });

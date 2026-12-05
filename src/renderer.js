@@ -14,7 +14,7 @@ const SOURCE_LABEL = {
   rockstar: 'Rockstar', battlenet: 'Battle.net', riot: 'Riot Games', gog: 'GOG', manual: 'Mes jeux'
 };
 const PLATFORMS = ['steam', 'epic', 'xbox', 'ubisoft', 'ea', 'rockstar', 'battlenet', 'riot', 'gog'];
-const FILTER_TITLE = { all: 'Bibliothèque', fav: 'Favoris', hidden: 'Jeux masqués', ...SOURCE_LABEL };
+const FILTER_TITLE = { all: 'Bibliothèque', fav: 'Favoris', hidden: 'Jeux masqués', updates: 'Mises à jour en attente', ...SOURCE_LABEL };
 
 // =====================================================================
 // Petits outils
@@ -167,6 +167,7 @@ function card(g) {
 
   art.append(el('span', `badge ${g.source}`, SOURCE_LABEL[g.source]));
   if (g.favorite) { const f = el('span', 'fav-mark'); f.append(icon('starFill', 16)); art.append(f); }
+  if (g.updatePending && settings.steamUpdates !== false) { const u = el('span', 'upd-mark'); u.append(icon('download', 13)); u.title = 'Mise à jour en attente sur Steam'; art.append(u); }
 
   const play = el('button', 'play');
   play.append(icon('play', 22));
@@ -268,6 +269,7 @@ function renderHome() {
 
   const favs = list.filter(g => g.favorite).sort((a, b) => a.name.localeCompare(b.name));
   $('favs').replaceChildren(...(favs.length ? favs.map(card) : [el('p', 'muted', 'Ouvre la fiche d’un jeu et ajoute-le à tes favoris.')]));
+  renderUpdates();
   renderHomeExtras();
 }
 
@@ -309,10 +311,10 @@ function wideCard(g) {
 // =====================================================================
 function renderLibrary() {
   const q = $('search').value.trim().toLowerCase();
-  let list = filter === 'hidden' ? games.filter(g => g.hidden) : visible();
+  let list = filter === 'hidden' ? games.filter(g => g.hidden) : filter === 'updates' ? pendingUpdates() : visible();
   list = list.filter(g => g.name.toLowerCase().includes(q));
   if (filter === 'fav') list = list.filter(g => g.favorite);
-  else if (!['all', 'hidden'].includes(filter)) list = list.filter(g => g.source === filter);
+  else if (!['all', 'hidden', 'updates'].includes(filter)) list = list.filter(g => g.source === filter);
 
   const sort = $('sort').value;
   list.sort((a, b) => {
@@ -348,6 +350,11 @@ function renderCounts() {
     b.hidden = !counts[b.dataset.filter] && !b.classList.contains('active');
   });
   $('nav-hidden').hidden = !counts.hidden && filter !== 'hidden';
+  const upd = pendingUpdates().length;
+  const updCount = document.querySelector('[data-count="updates"]');
+  if (updCount) updCount.textContent = upd || '';
+  $('chip-updates').hidden = !upd && filter !== 'updates';
+  announceUpdates();
 }
 
 // =====================================================================
@@ -772,22 +779,70 @@ $('add').addEventListener('click', async () => {
 window.addEventListener('resize', () => { if (view === 'stats') renderStats(); });
 
 // =====================================================================
-// Apparence : thème, fond animé, sons
+// Apparence : thème, couleurs, fond, police, taille, densité, effets
 // =====================================================================
+const FONTS = {
+  moderne: '"Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif',
+  gaming: 'Bahnschrift, "Segoe UI", system-ui, sans-serif',
+  douce: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif',
+  retro: 'Consolas, "Cascadia Mono", "Courier New", monospace'
+};
+const FONTS_DISPLAY = {
+  moderne: '"Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif',
+  gaming: 'Bahnschrift, "Segoe UI", system-ui, sans-serif',
+  douce: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif',
+  retro: 'Consolas, "Cascadia Mono", "Courier New", monospace'
+};
+const ACCENTS = [
+  ['#22d3ee', '#8b5cf6'], ['#f43f5e', '#f97316'], ['#22c55e', '#14b8a6'], ['#facc15', '#f97316'],
+  ['#3b82f6', '#6366f1'], ['#ec4899', '#a855f7'], ['#f97316', '#ef4444'], ['#e2e8f0', '#94a3b8']
+];
+
 function applyAppearance() {
   const root = document.documentElement;
-  if (!settings.theme || settings.theme === 'neon') root.removeAttribute('data-theme');
-  else root.dataset.theme = settings.theme;
-  root.style.setProperty('--c1', settings.customPrimary || '#22d3ee');
-  root.style.setProperty('--c2', settings.customSecondary || '#8b5cf6');
+  const s = settings;
+  if (!s.theme || s.theme === 'neon') root.removeAttribute('data-theme');
+  else root.dataset.theme = s.theme;
+  root.style.setProperty('--c1', s.customPrimary || '#22d3ee');
+  root.style.setProperty('--c2', s.customSecondary || '#8b5cf6');
+
+  // Police, arrondis
+  root.style.setProperty('--font', FONTS[s.font] || FONTS.moderne);
+  root.style.setProperty('--font-display', FONTS_DISPLAY[s.font] || FONTS_DISPLAY.moderne);
+  const radius = Number.isFinite(Number(s.radius)) ? Number(s.radius) : 16;
+  root.style.setProperty('--radius', `${radius}px`);
+  root.style.setProperty('--radius-lg', `${Math.round(radius * 1.25)}px`);
+
+  // Densité et effets
+  const body = document.body;
+  body.classList.toggle('compact', s.density === 'compacte');
+  body.classList.toggle('no-glass', s.glass === false);
+  body.classList.toggle('no-motion', s.motion === false);
+  body.classList.toggle('no-glow', s.glow === false);
+
+  // Fond
+  root.style.setProperty('--bg-blur', `${s.bgBlur ?? 60}px`);
+  root.style.setProperty('--bg-opacity', String(s.bgOpacity ?? 0.38));
+  const mode = s.bgMode || 'game';
+  body.classList.toggle('has-bg', mode !== 'none');
+  const layers = document.querySelectorAll('.bg-layer');
+  if (mode === 'none') {
+    layers.forEach(l => l.classList.remove('on'));
+    bgCurrent = null;
+  } else if (mode === 'image') {
+    bgCurrent = null;
+    if (s.bgImage) showBgLayer(s.bgImage, true);
+    else layers.forEach(l => l.classList.remove('on'));
+  }
+
+  // Taille de l'interface
+  window.api.setZoom(s.zoom || 1);
 
   // Barre de titre Windows aux couleurs du thème
   const css = getComputedStyle(root);
   window.api.setTitleBar(css.getPropertyValue('--bg').trim(), css.getPropertyValue('--text').trim());
 
-  document.body.classList.toggle('has-bg', settings.animatedBg !== false);
-  if (settings.animatedBg === false) document.querySelectorAll('.bg-layer').forEach(l => l.classList.remove('on'));
-  Sound.configure(settings.sounds !== false, settings.volume ?? 0.5);
+  Sound.configure(s.sounds !== false, s.volume ?? 0.5);
 }
 
 // Fond : deux calques qui se relaient pour un fondu enchaîné
@@ -795,10 +850,8 @@ let bgCurrent = null;
 let bgLayer = 0;
 let bgTimer = null;
 
-function setBackground(g) {
-  if (settings.animatedBg === false || !g) return;
-  const url = g.hero || g.cover;
-  if (!url || url === bgCurrent) return;
+function showBgLayer(url, force = false) {
+  if (!url || (url === bgCurrent && !force)) return;
   bgCurrent = url;
   const layers = document.querySelectorAll('.bg-layer');
   const next = layers[bgLayer = 1 - bgLayer];
@@ -812,6 +865,11 @@ function setBackground(g) {
   img.src = url;
 }
 
+function setBackground(g) {
+  if ((settings.bgMode || 'game') !== 'game' || !g) return;
+  showBgLayer(g.hero || g.cover);
+}
+
 function queueBackground(g) {
   clearTimeout(bgTimer);
   bgTimer = setTimeout(() => setBackground(g), 220);
@@ -820,7 +878,7 @@ function queueBackground(g) {
 // Sons au survol et au clic
 let hoverEl = null;
 document.addEventListener('mouseover', (e) => {
-  const t = e.target.closest('.card, #nav button, .chip, .news-item, .trophy');
+  const t = e.target.closest('.card, #nav button, .chip, .news-item, .trophy, .set-nav button');
   if (t && t !== hoverEl) Sound.hover();
   hoverEl = t;
 });
@@ -829,32 +887,104 @@ document.addEventListener('mousedown', (e) => {
 });
 
 // =====================================================================
-// Paramètres
+// Réglages (page à catégories, façon Discord)
 // =====================================================================
 async function saveSetting(key, value) {
   settings[key] = value;
   await window.api.setSetting(key, value);
 }
 
-function syncSettingsUI() {
-  document.querySelectorAll('#theme-chips .chip').forEach(c => c.classList.toggle('active', c.dataset.theme === (settings.theme || 'neon')));
-  $('custom-colors').hidden = settings.theme !== 'perso';
-  $('set-c1').value = settings.customPrimary || '#22d3ee';
-  $('set-c2').value = settings.customSecondary || '#8b5cf6';
-  $('set-bg').checked = settings.animatedBg !== false;
-  $('set-sounds').checked = settings.sounds !== false;
-  $('set-volume').value = settings.volume ?? 0.5;
-  $('set-minimize').checked = !!settings.minimizeOnLaunch;
-  $('set-tray').checked = settings.closeToTray !== false;
-  $('set-sgdb').value = settings.sgdbKey || '';
-  $('set-steamid').value = settings.steamId || '';
-  $('set-login').checked = !!settings.openAtLogin;
-  $('version').textContent = `Pulse Launcher v${settings.version}`;
+// Changement en direct : on applique tout de suite, on enregistre un peu après
+const saveTimers = {};
+function liveSetting(key, value) {
+  settings[key] = value;
+  applyAppearance();
+  clearTimeout(saveTimers[key]);
+  saveTimers[key] = setTimeout(() => window.api.setSetting(key, value), 300);
 }
+
+function showSetPage(cat) {
+  document.querySelectorAll('#set-nav button').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+  document.querySelectorAll('.set-page').forEach(p => { p.hidden = p.dataset.page !== cat; });
+  document.querySelector('.set-content').scrollTop = 0;
+}
+$('set-nav').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-cat]');
+  if (b) showSetPage(b.dataset.cat);
+});
+
+const segActive = (id, attr, value) => document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset[attr] === value));
+
+function syncSettingsUI() {
+  const s = settings;
+  document.querySelectorAll('#theme-chips .chip').forEach(c => c.classList.toggle('active', c.dataset.theme === (s.theme || 'neon')));
+  $('set-c1').value = s.customPrimary || '#22d3ee';
+  $('set-c2').value = s.customSecondary || '#8b5cf6';
+  document.querySelectorAll('#accents button').forEach(b => b.classList.toggle('active', s.theme === 'perso' && b.dataset.c1 === s.customPrimary && b.dataset.c2 === s.customSecondary));
+
+  segActive('bg-mode', 'mode', s.bgMode || 'game');
+  $('bg-pick').hidden = (s.bgMode || 'game') !== 'image';
+  $('bg-thumb').style.backgroundImage = s.bgImage ? cssUrl(s.bgImage) : 'none';
+  $('set-blur').value = s.bgBlur ?? 60;
+  $('out-blur').textContent = `${s.bgBlur ?? 60} px`;
+  $('set-opacity').value = s.bgOpacity ?? 0.38;
+  $('out-opacity').textContent = `${Math.round((s.bgOpacity ?? 0.38) * 100)} %`;
+
+  segActive('font-chips', 'font', s.font || 'moderne');
+  $('set-zoom').value = s.zoom || 1;
+  $('out-zoom').textContent = `${Math.round((s.zoom || 1) * 100)} %`;
+  segActive('set-density', 'density', s.density || 'confortable');
+  $('set-radius').value = s.radius ?? 16;
+  $('out-radius').textContent = `${s.radius ?? 16} px`;
+
+  $('set-glass').checked = s.glass !== false;
+  $('set-motion').checked = s.motion !== false;
+  $('set-glow').checked = s.glow !== false;
+
+  $('set-sounds').checked = s.sounds !== false;
+  $('set-volume').value = s.volume ?? 0.5;
+  $('out-volume').textContent = `${Math.round((s.volume ?? 0.5) * 100)} %`;
+
+  $('set-break').checked = s.breakReminder !== false;
+  $('set-break-min').value = String(s.breakMinutes || 120);
+  $('set-steam-updates').checked = s.steamUpdates !== false;
+  $('set-minimize').checked = !!s.minimizeOnLaunch;
+
+  $('set-sgdb').value = s.sgdbKey || '';
+  $('set-steamid').value = s.steamId || '';
+
+  $('set-tray').checked = s.closeToTray !== false;
+  $('set-login').checked = !!s.openAtLogin;
+  $('version').textContent = `Pulse Launcher v${s.version}`;
+}
+
+// Pastilles de couleurs d'accent
+$('accents').replaceChildren(...ACCENTS.map(([c1, c2]) => {
+  const b = el('button', 'accent');
+  b.dataset.c1 = c1;
+  b.dataset.c2 = c2;
+  b.style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+  b.title = 'Appliquer ces couleurs';
+  return b;
+}));
+$('accents').addEventListener('click', async (e) => {
+  const b = e.target.closest('.accent');
+  if (!b) return;
+  settings.customPrimary = b.dataset.c1;
+  settings.customSecondary = b.dataset.c2;
+  settings.theme = 'perso';
+  applyAppearance();
+  syncSettingsUI();
+  await saveSetting('customPrimary', b.dataset.c1);
+  await saveSetting('customSecondary', b.dataset.c2);
+  await saveSetting('theme', 'perso');
+  await window.api.setFlag('themeChanged', true);
+});
 
 $('open-settings').addEventListener('click', async () => {
   settings = await window.api.getSettings();
   syncSettingsUI();
+  showSetPage('apparence');
   $('settings').hidden = false;
   Sound.open();
 });
@@ -868,25 +998,70 @@ $('theme-chips').addEventListener('click', async (e) => {
   syncSettingsUI();
   refresh();
 });
-$('set-c1').addEventListener('input', (e) => { settings.customPrimary = e.target.value; applyAppearance(); });
-$('set-c2').addEventListener('input', (e) => { settings.customSecondary = e.target.value; applyAppearance(); });
-$('set-c1').addEventListener('change', (e) => saveSetting('customPrimary', e.target.value));
-$('set-c2').addEventListener('change', (e) => saveSetting('customSecondary', e.target.value));
+$('set-c1').addEventListener('input', (e) => { liveSetting('theme', 'perso'); liveSetting('customPrimary', e.target.value); syncSettingsUI(); });
+$('set-c2').addEventListener('input', (e) => { liveSetting('theme', 'perso'); liveSetting('customSecondary', e.target.value); syncSettingsUI(); });
 
-$('set-bg').addEventListener('change', async (e) => {
-  await saveSetting('animatedBg', e.target.checked);
+// Fond
+$('bg-mode').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-mode]');
+  if (!b) return;
+  if (b.dataset.mode === 'image' && !settings.bgImage) {
+    const url = await window.api.pickImage();
+    if (!url) return;
+    await saveSetting('bgImage', url);
+  }
+  await saveSetting('bgMode', b.dataset.mode);
   bgCurrent = null;
   applyAppearance();
-  if (e.target.checked) renderAll();
+  syncSettingsUI();
+  if (b.dataset.mode === 'game') renderAll();
 });
+$('bg-choose').addEventListener('click', async () => {
+  const url = await window.api.pickImage();
+  if (!url) return;
+  await saveSetting('bgImage', url);
+  await saveSetting('bgMode', 'image');
+  applyAppearance();
+  syncSettingsUI();
+});
+$('set-blur').addEventListener('input', (e) => { liveSetting('bgBlur', Number(e.target.value)); $('out-blur').textContent = `${e.target.value} px`; });
+$('set-opacity').addEventListener('input', (e) => { liveSetting('bgOpacity', Number(e.target.value)); $('out-opacity').textContent = `${Math.round(e.target.value * 100)} %`; });
+
+// Texte et affichage
+$('font-chips').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-font]');
+  if (!b) return;
+  liveSetting('font', b.dataset.font);
+  syncSettingsUI();
+});
+$('set-zoom').addEventListener('change', (e) => { liveSetting('zoom', Number(e.target.value)); $('out-zoom').textContent = `${Math.round(e.target.value * 100)} %`; });
+$('set-zoom').addEventListener('input', (e) => { $('out-zoom').textContent = `${Math.round(e.target.value * 100)} %`; });
+$('set-density').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-density]');
+  if (!b) return;
+  liveSetting('density', b.dataset.density);
+  syncSettingsUI();
+});
+$('set-radius').addEventListener('input', (e) => { liveSetting('radius', Number(e.target.value)); $('out-radius').textContent = `${e.target.value} px`; });
+
+// Effets
+$('set-glass').addEventListener('change', (e) => liveSetting('glass', e.target.checked));
+$('set-motion').addEventListener('change', (e) => liveSetting('motion', e.target.checked));
+$('set-glow').addEventListener('change', (e) => liveSetting('glow', e.target.checked));
+
+// Sons
 $('set-sounds').addEventListener('change', async (e) => { await saveSetting('sounds', e.target.checked); applyAppearance(); Sound.click(); });
-$('set-volume').addEventListener('input', (e) => { settings.volume = Number(e.target.value); applyAppearance(); });
+$('set-volume').addEventListener('input', (e) => { settings.volume = Number(e.target.value); applyAppearance(); $('out-volume').textContent = `${Math.round(e.target.value * 100)} %`; });
 $('set-volume').addEventListener('change', (e) => { saveSetting('volume', Number(e.target.value)); Sound.win(); });
 
-document.querySelectorAll('[data-url]').forEach(b => b.addEventListener('click', () => window.api.openUrl(b.dataset.url)));
-
+// Pendant le jeu
+$('set-break').addEventListener('change', (e) => saveSetting('breakReminder', e.target.checked));
+$('set-break-min').addEventListener('change', (e) => saveSetting('breakMinutes', Number(e.target.value)));
+$('set-steam-updates').addEventListener('change', async (e) => { await saveSetting('steamUpdates', e.target.checked); renderAll(); });
 $('set-minimize').addEventListener('change', (e) => saveSetting('minimizeOnLaunch', e.target.checked));
-$('set-tray').addEventListener('change', (e) => saveSetting('closeToTray', e.target.checked));
+
+// Steam et jaquettes
+document.querySelectorAll('[data-url]').forEach(b => b.addEventListener('click', () => window.api.openUrl(b.dataset.url)));
 $('set-sgdb').addEventListener('change', async (e) => {
   await saveSetting('sgdbKey', e.target.value.trim());
   if (e.target.value.trim()) { showToast('Clé enregistrée : recherche des jaquettes…'); coversSearched = false; refresh(); }
@@ -896,8 +1071,42 @@ $('set-steamid').addEventListener('change', async (e) => {
   dealsData = null;
   loadHomeExtras(true);
 });
+
+// Général
+$('set-tray').addEventListener('change', (e) => saveSetting('closeToTray', e.target.checked));
 $('set-login').addEventListener('change', (e) => saveSetting('openAtLogin', e.target.checked));
 $('set-rescan').addEventListener('click', () => { $('settings').hidden = true; rescan(); });
+
+// =====================================================================
+// Mises à jour Steam en attente
+// =====================================================================
+const pendingUpdates = () => (settings.steamUpdates === false ? [] : visible().filter(g => g.updatePending));
+const fmtSize = (bytes) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.', ',')} Go` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} Mo` : '');
+
+function renderUpdates() {
+  const list = pendingUpdates();
+  $('updates-block').hidden = !list.length;
+  $('updates-list').replaceChildren(...list.map(g => {
+    const row = el('div', 'upd');
+    const art = makeArt(g);
+    art.classList.add('upd-art');
+    const txt = el('div', 'upd-txt');
+    txt.append(el('div', 'name', g.name), el('div', 'meta', g.updateSize ? `Mise à jour de ${fmtSize(g.updateSize)} à télécharger` : 'Mise à jour à télécharger'));
+    row.append(art, txt);
+    row.addEventListener('click', () => openDetails(g.id));
+    return row;
+  }));
+}
+$('open-steam-dl').addEventListener('click', () => window.api.openSteamDownloads());
+
+let updatesAnnounced = false;
+function announceUpdates() {
+  if (updatesAnnounced) return;
+  const n = pendingUpdates().length;
+  if (!n) return;
+  updatesAnnounced = true;
+  setTimeout(() => showToast(`${n} jeu${n > 1 ? 'x' : ''} Steam ${n > 1 ? 'ont' : 'a'} une mise à jour en attente`), 3500);
+}
 
 // =====================================================================
 // Roue « À quoi je joue ? »
