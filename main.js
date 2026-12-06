@@ -456,6 +456,112 @@ function riotGames(r) {
   }).filter(Boolean);
 }
 
+// Wargaming Game Center : World of Tanks, World of Warships...
+// Le désinstalleur passe par wgc.exe, ex. "...\\wgc.exe" --uninstall -g WOT.EU.PRODUCTION
+const WG_EXE = /^(worldoftanks|worldofwarships|wowslauncher|wotlauncher|worldofwarplanes|wotblitz)\.exe$/i;
+
+function wargamingGames(r) {
+  return arr(r.uninstall).map(u => {
+    const s = String(u.uninst || '');
+    if (!/wgc\.exe|wargaming\.net[\\\/]gamecenter/i.test(s)) return null;
+    if (/game ?center/i.test(u.name || '')) return null; // le launcher lui-même
+    const gameId = (s.match(/(?:\s-g|--game_id[=\s]|--game[=\s])\s*"?([\w.\-]+)/i) || [])[1] || u.key;
+    const folder = u.loc ? String(u.loc).replace(/"/g, '').replace(/[\\/]$/, '') : null;
+    const icon = u.icon ? String(u.icon).replace(/"/g, '').replace(/,\s*-?\d+$/, '') : null;
+    let exe = icon && /\.exe$/i.test(icon) && fs.existsSync(icon) ? icon : null;
+    if (!exe && folder) {
+      for (const sub of ['', 'win64', 'win32']) {
+        try {
+          const f = fs.readdirSync(path.join(folder, sub)).find(n => WG_EXE.test(n));
+          if (f) { exe = path.join(folder, sub, f); break; }
+        } catch {}
+      }
+    }
+    if (!exe && !folder) return null;
+    return {
+      id: `wargaming-${String(gameId).toLowerCase()}`,
+      name: String(u.name).replace(/\s*(\((EU|NA|ASIA|RU)\)|\b(EU|NA|ASIA|RU))\s*$/i, ''),
+      source: 'wargaming',
+      folder,
+      exe
+    };
+  }).filter(Boolean).concat(wargamingFolders());
+}
+
+// Si le jeu n'est pas enregistré dans Windows, on regarde les dossiers habituels (C:\Games\World_of_Tanks_EU...)
+function wargamingFolders() {
+  if (process.platform !== 'win32') return [];
+  const found = [];
+  for (const d of 'CDEFGHIJ') {
+    if (!fs.existsSync(`${d}:\\`)) continue;
+    for (const base of [`${d}:\\Games`, `${d}:\\Wargaming.net`, `${d}:\\Program Files (x86)\\Wargaming.net`]) {
+      let dirs = [];
+      try { dirs = fs.readdirSync(base, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name); } catch { continue; }
+      for (const dir of dirs) {
+        const m = dir.match(/^World_of_(Tanks|Warships|Warplanes)(?:_([A-Z]+))?/i);
+        if (!m) continue;
+        const folder = path.join(base, dir);
+        let exe = null;
+        for (const sub of ['', 'win64', 'win32']) {
+          try {
+            const f = fs.readdirSync(path.join(folder, sub)).find(n => WG_EXE.test(n));
+            if (f) { exe = path.join(folder, sub, f); break; }
+          } catch {}
+        }
+        if (!exe) continue;
+        found.push({ id: `wargaming-${dir.toLowerCase()}`, name: `World of ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}`, source: 'wargaming', folder, exe });
+      }
+    }
+  }
+  return found;
+}
+
+// Star Citizen : le RSI Launcher n'enregistre pas le jeu dans Windows,
+// on regarde donc dans les dossiers habituels de "Roberts Space Industries".
+const SC_CHANNELS = { LIVE: '', PTU: ' (PTU)', EPTU: ' (Evocati)', 'TECH-PREVIEW': ' (Tech Preview)', HOTFIX: ' (Hotfix)' };
+
+function starCitizenGames(r) {
+  if (process.platform !== 'win32') return [];
+  const roots = new Set();
+  let launcher = null;
+  for (const u of arr(r.uninstall)) {
+    if (!/rsi launcher/i.test(u.name || '') || !u.loc) continue;
+    const loc = String(u.loc).replace(/"/g, '').replace(/[\\/]$/, '');
+    launcher = path.join(loc, 'RSI Launcher.exe');
+    roots.add(path.dirname(loc));
+  }
+  for (const d of 'CDEFGHIJ') {
+    if (!fs.existsSync(`${d}:\\`)) continue;
+    for (const p of ['Program Files\\Roberts Space Industries', 'Roberts Space Industries', 'Games\\Roberts Space Industries', 'Games', '']) {
+      roots.add(p ? `${d}:\\${p}` : `${d}:\\`);
+    }
+  }
+  const games = [];
+  const seen = new Set();
+  for (const root of roots) {
+    const scDir = path.join(root, 'StarCitizen');
+    if (!fs.existsSync(scDir)) continue;
+    if (!launcher || !fs.existsSync(launcher)) {
+      const l = path.join(root, 'RSI Launcher', 'RSI Launcher.exe');
+      if (fs.existsSync(l)) launcher = l;
+    }
+    for (const [channel, suffix] of Object.entries(SC_CHANNELS)) {
+      const exe = path.join(scDir, channel, 'Bin64', 'StarCitizen.exe');
+      if (!fs.existsSync(exe) || seen.has(exe.toLowerCase())) continue;
+      seen.add(exe.toLowerCase());
+      games.push({
+        id: `rsi-starcitizen-${channel.toLowerCase()}`,
+        name: `Star Citizen${suffix}`,
+        source: 'rsi',
+        folder: path.join(scDir, channel),
+        exe,
+        launcher
+      });
+    }
+  }
+  return games.map(g => ({ ...g, launcher: g.launcher || launcher }));
+}
+
 function gogGames(r) {
   return arr(r.gog).map(g => ({
     id: `gog-${g.id}`,
@@ -489,13 +595,13 @@ function findExes(folder, depth = 0, out = new Set(), budget = { n: 600 }) {
 }
 
 // Noms des launchers / outils à ne jamais afficher comme des jeux
-const LAUNCHER_NAMES = /^(riot client|riot vanguard|battle net|battle net launcher|ea app|ea|origin|ubisoft connect|uplay|rockstar games launcher|rockstar games social club|social club|epic games launcher|steam|gog galaxy|xbox|xbox app|microsoft store|ea anticheat|easyanticheat|punkbuster)$/;
+const LAUNCHER_NAMES = /^(riot client|riot vanguard|battle net|battle net launcher|ea app|ea|origin|ubisoft connect|uplay|rockstar games launcher|rockstar games social club|social club|epic games launcher|steam|gog galaxy|xbox|xbox app|microsoft store|ea anticheat|easyanticheat|punkbuster|wargaming net game center|wargaming game center|game center|rsi launcher)$/;
 
 async function scanAll() {
   const r = (await runWindowsScan()) || {};
   const ordered = [
     ...scanSteam(), ...scanEpic(), ...xboxGames(r), ...ubisoftGames(r),
-    ...eaGames(r), ...rockstarGames(r), ...battlenetGames(r), ...riotGames(r), ...gogGames(r)
+    ...eaGames(r), ...rockstarGames(r), ...battlenetGames(r), ...riotGames(r), ...wargamingGames(r), ...starCitizenGames(r), ...gogGames(r)
   ];
   // Le même jeu peut apparaître sur 2 plateformes (ex. GTA V Steam + Rockstar) : on garde le premier
   const seenIds = new Set();
@@ -1351,6 +1457,15 @@ async function launchGame(id, opts = {}) {
         runDetached(client, [`--launch-product=${g.riotProduct}`, `--launch-patchline=${g.riotPatchline}`]);
         return done();
       }
+      case 'wargaming':
+        if (!g.exe || !fs.existsSync(g.exe)) return { error: 'Jeu Wargaming introuvable : ouvre-le une fois depuis le Game Center.' };
+        runDetached(g.exe);
+        return done();
+      case 'rsi':
+        // Star Citizen demande de passer par le RSI Launcher (connexion au compte)
+        if (g.launcher && fs.existsSync(g.launcher)) runDetached(g.launcher);
+        else return { error: 'RSI Launcher introuvable : réinstalle-le depuis robertsspaceindustries.com.' };
+        return done();
       case 'gog':
         if (!fs.existsSync(g.exe)) return { error: 'Le fichier du jeu est introuvable.' };
         runDetached(g.exe, splitArgs(g.args), g.workDir);

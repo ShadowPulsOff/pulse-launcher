@@ -11,9 +11,9 @@ let settings = {};
 
 const SOURCE_LABEL = {
   steam: 'Steam', epic: 'Epic Games', xbox: 'Xbox', ubisoft: 'Ubisoft', ea: 'EA',
-  rockstar: 'Rockstar', battlenet: 'Battle.net', riot: 'Riot Games', gog: 'GOG', manual: 'Mes jeux'
+  rockstar: 'Rockstar', battlenet: 'Battle.net', riot: 'Riot Games', wargaming: 'Wargaming', rsi: 'RSI', gog: 'GOG', manual: 'Mes jeux'
 };
-const PLATFORMS = ['steam', 'epic', 'xbox', 'ubisoft', 'ea', 'rockstar', 'battlenet', 'riot', 'gog'];
+const PLATFORMS = ['steam', 'epic', 'xbox', 'ubisoft', 'ea', 'rockstar', 'battlenet', 'riot', 'wargaming', 'rsi', 'gog'];
 const FILTER_TITLE = { all: 'Bibliothèque', fav: 'Favoris', hidden: 'Jeux masqués', updates: 'Mises à jour en attente', ...SOURCE_LABEL };
 
 // =====================================================================

@@ -11,7 +11,7 @@ Ensuite Pulse se met à jour tout seul.
 
 ## Fonctionnalités
 
-- Détection automatique des jeux de 9 plateformes
+- Détection automatique des jeux de 11 plateformes (dont Wargaming et Star Citizen)
 - Accueil, bibliothèque, fiche de jeu avec actus Steam
 - Stats (heures par semaine, top 5, séries, calendrier)
 - Backlog (En cours / À faire / Fini / Abandonné) avec les durées HowLongToBeat

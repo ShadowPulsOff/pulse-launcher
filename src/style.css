@@ -42,6 +42,8 @@
   --battlenet: #1fb5ff;
   --gog: #d27bff;
   --riot: #ff4655;
+  --wargaming: #f0623a;
+  --rsi: #6ec6ff;
 }
 
 /* Rouge */
@@ -530,6 +532,8 @@ input[type="range"] { accent-color: var(--cyan); }
 .badge.battlenet { color: var(--battlenet); }
 .badge.gog { color: var(--gog); }
 .badge.riot { color: var(--riot); }
+.badge.wargaming { color: var(--wargaming); }
+.badge.rsi { color: var(--rsi); }
 
 .fav-mark { position: absolute; top: 8px; right: 9px; z-index: 1; color: #ffcc4d; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
 
@@ -604,6 +608,8 @@ input[type="range"] { accent-color: var(--cyan); }
 .dot.battlenet { background: var(--battlenet); }
 .dot.gog { background: var(--gog); }
 .dot.riot { background: var(--riot); }
+.dot.wargaming { background: var(--wargaming); }
+.dot.rsi { background: var(--rsi); }
 
 /* =====================================================================
    Fenêtres (fiche jeu, réglages, roue)
