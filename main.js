@@ -1,6 +1,7 @@
 // Pulse Launcher — partie "cerveau" : fenêtres, détection des jeux, lancement,
 // suivi du temps de jeu, actus, sauvegarde.
-const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage, Notification, clipboard } = require('electron');
+const gameStats = require('./gamestats');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile, execSync } = require('child_process');
@@ -61,6 +62,8 @@ function loadData() {
     theme: 'neon', customPrimary: '#22d3ee', customSecondary: '#8b5cf6',
     animatedBg: true, sounds: true, volume: 0.5,
     closeToTray: true, sgdbKey: '', steamId: '',
+    steamApiKey: '', wotNick: '', wotRegion: 'eu', wgAppId: '',
+    valRiotId: '', valRegion: 'eu', henrikKey: '', cardName: '', cardAvatar: '',
     breakReminder: true, breakMinutes: 120, steamUpdates: true,
     bgMode: saved.settings && saved.settings.animatedBg === false ? 'none' : 'game',
     bgImage: '', bgBlur: 60, bgOpacity: 0.38,
@@ -956,6 +959,7 @@ ipcMain.handle('games:list', async (_e, rescan) => {
     }
     g.favorite = data.favorites.includes(g.id);
     g.status = data.status[g.id] || null;
+    g.statsKind = gameStats.statsKind(g);
     if (g.id in data.hltb) g.hltb = data.hltb[g.id];
     g.hidden = data.hidden.includes(g.id);
     g.lastPlayed = Math.max(g.lastPlayed || 0, data.lastPlayed[g.id] || 0);
@@ -1120,6 +1124,44 @@ ipcMain.handle('window:zoom', (_e, factor) => {
   if (win) win.webContents.setZoomFactor(f);
 });
 ipcMain.handle('open:steamDownloads', () => shell.openExternal('steam://open/downloads'));
+
+// ---------- Stats de jeux (WoT, Steam, Valorant, CoD) ----------
+gameStats.register({ ipcMain, loadData, saveData, allGames, detectSteamId });
+
+// ---------- Carte de profil à partager ----------
+let lastCard = null;
+ipcMain.handle('card:render', async (_e, payload) => {
+  const size = payload.format === 'tall' ? { width: 1080, height: 1350 } : { width: 1200, height: 630 };
+  const w = new BrowserWindow({
+    show: false, frame: false, useContentSize: true, ...size,
+    webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false }
+  });
+  try {
+    const ready = new Promise((res) => {
+      const t = setTimeout(res, 8000);
+      w.webContents.on('page-title-updated', (_ev, title) => { if (title === 'ready') { clearTimeout(t); res(); } });
+    });
+    await w.loadFile(path.join(__dirname, 'src', 'card.html'), { hash: encodeURIComponent(JSON.stringify(payload)) });
+    await ready;
+    lastCard = await w.webContents.capturePage({ x: 0, y: 0, ...size });
+    return lastCard.toDataURL();
+  } finally {
+    w.destroy();
+  }
+});
+ipcMain.handle('card:copy', () => { if (lastCard) clipboard.writeImage(lastCard); return !!lastCard; });
+ipcMain.handle('card:save', async (_e, fileName) => {
+  if (!lastCard) return null;
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Enregistrer ma carte',
+    defaultPath: path.join(app.getPath('pictures'), fileName || 'Pulse-carte.png'),
+    filters: [{ name: 'Image PNG', extensions: ['png'] }]
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, lastCard.toPNG());
+  shell.showItemInFolder(r.filePath);
+  return r.filePath;
+});
 
 // ---------- Plein écran (mode manette) ----------
 ipcMain.handle('window:fullscreen', (_e, on) => { if (win) win.setFullScreen(!!on); });

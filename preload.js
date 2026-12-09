@@ -32,6 +32,10 @@ contextBridge.exposeInMainWorld('api', {
   steamDeals: (force) => ipcRenderer.invoke('steam:deals', force),
   setFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', on),
   pickImage: () => ipcRenderer.invoke('pick:image'),
+  gameStats: (id, force) => ipcRenderer.invoke('gamestats:get', id, force),
+  renderCard: (payload) => ipcRenderer.invoke('card:render', payload),
+  copyCard: () => ipcRenderer.invoke('card:copy'),
+  saveCard: (name) => ipcRenderer.invoke('card:save', name),
   setZoom: (f) => ipcRenderer.invoke('window:zoom', f),
   openSteamDownloads: () => ipcRenderer.invoke('open:steamDownloads'),
   onBigPicture: (cb) => ipcRenderer.on('bigpicture:open', cb)

@@ -650,6 +650,7 @@ function openDetails(id) {
   }
 
   info.append(el('span', `badge static ${g.source}`, SOURCE_LABEL[g.source]), title, facts, lifeBox(g), actions);
+  const gstats = statsBox(g);
   body.append(art, info);
 
   // ----- Actus
@@ -659,7 +660,7 @@ function openDetails(id) {
   news.append(newsList);
   fillNews(g, newsList);
 
-  modal.append(banner, body, news);
+  modal.append(banner, body, ...(gstats ? [gstats] : []), news);
   const wrap = el('div', 'details-wrap');
   wrap.append(modal, close);
   box.replaceChildren(wrap);
@@ -951,6 +952,13 @@ function syncSettingsUI() {
   $('set-minimize').checked = !!s.minimizeOnLaunch;
 
   $('set-sgdb').value = s.sgdbKey || '';
+  $('set-wot-nick').value = s.wotNick || '';
+  $('set-wot-region').value = s.wotRegion || 'eu';
+  $('set-wg-appid').value = s.wgAppId || '';
+  $('set-steamkey').value = s.steamApiKey || '';
+  $('set-val-id').value = s.valRiotId || '';
+  $('set-val-region').value = s.valRegion || 'eu';
+  $('set-henrik-key').value = s.henrikKey || '';
   $('set-steamid').value = s.steamId || '';
 
   $('set-tray').checked = s.closeToTray !== false;
@@ -1071,6 +1079,15 @@ $('set-steamid').addEventListener('change', async (e) => {
   dealsData = null;
   loadHomeExtras(true);
 });
+
+// Comptes de jeu
+for (const [id, key] of [['set-wot-nick', 'wotNick'], ['set-wot-region', 'wotRegion'], ['set-wg-appid', 'wgAppId'], ['set-steamkey', 'steamApiKey'], ['set-val-id', 'valRiotId'], ['set-val-region', 'valRegion'], ['set-henrik-key', 'henrikKey']]) {
+  $(id).addEventListener('change', async (e) => {
+    await saveSetting(key, e.target.value.trim());
+    gameStatsCache.clear();
+    showToast('Enregistré : les stats seront rechargées à la prochaine ouverture d’une fiche.');
+  });
+}
 
 // Général
 $('set-tray').addEventListener('change', (e) => saveSetting('closeToTray', e.target.checked));
@@ -1353,7 +1370,7 @@ $('unlock').addEventListener('click', () => {
 });
 
 // Fermer les fenêtres (clic à côté, ✕ ou Échap)
-for (const id of ['details', 'settings', 'wheel']) {
+for (const id of ['details', 'settings', 'wheel', 'cardm']) {
   $(id).addEventListener('click', (e) => {
     if (e.target.id === id || e.target.hasAttribute('data-close')) {
       if (id === 'details') closeDetails(); else $(id).hidden = true;
@@ -1368,6 +1385,7 @@ document.addEventListener('keydown', (e) => {
     $('wheel').hidden = true;
     wheelSpinning = false;
     $('recap').hidden = true;
+    $('cardm').hidden = true;
   }
   if (e.ctrlKey && ['f', 'k'].includes(e.key.toLowerCase())) {
     e.preventDefault();
@@ -1810,6 +1828,373 @@ function lifeBox(g) {
   if (g.hltb === undefined) fetchHltb([g]);
   return box;
 }
+
+// =====================================================================
+// Stats de jeux dans la fiche (WoT, Steam, Valorant, CoD)
+// =====================================================================
+const gameStatsCache = new Map();
+const nf = (n, d = 0) => Number(n).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const WN8_BANDS = [[0, 'Débutant', '#ef4444'], [750, 'Moyen', '#f59e0b'], [1150, 'Correct', '#eab308'], [1600, 'Bon joueur', '#4ade80'], [2450, 'Très bon', '#22d3ee'], [2900, 'Excellent', '#a78bfa'], [3400, 'Légende', '#f472b6']];
+const wn8Band = (v) => [...WN8_BANDS].reverse().find(b => v >= b[0]) || WN8_BANDS[0];
+
+function tile(value, label, cls = '') {
+  const t = el('div', 'stat');
+  t.append(el('strong', cls, value), el('span', null, label));
+  return t;
+}
+
+function statsBox(g) {
+  if (!g.statsKind) return null;
+  const box = el('div', 'gstats');
+  box.append(el('p', 'muted small', 'Chargement des stats…'));
+  loadGameStats(g, box);
+  return box;
+}
+
+async function loadGameStats(g, box, force = false) {
+  let res = force ? null : gameStatsCache.get(g.id);
+  if (!res) {
+    if (force) box.replaceChildren(el('p', 'muted small', 'Actualisation…'));
+    res = await window.api.gameStats(g.id, force);
+    if (res && !res.error) gameStatsCache.set(g.id, res);
+  }
+  if (!res) { box.remove(); return; }
+  box.replaceChildren(...renderGameStats(g, res, box));
+}
+
+function gsHead(title, g, box, extra) {
+  const head = el('div', 'gs-head');
+  const left = el('div');
+  left.append(el('span', 'life-title', title));
+  if (extra) left.append(extra);
+  const refresh = el('button', 'icon-btn gs-refresh');
+  refresh.append(icon('refresh', 16));
+  refresh.title = 'Actualiser';
+  refresh.addEventListener('click', () => loadGameStats(g, box, true));
+  head.append(left, refresh);
+  return head;
+}
+
+function openSettingsAt(cat) {
+  $('open-settings').click();
+  setTimeout(() => showSetPage(cat), 60);
+}
+
+function renderGameStats(g, r, box) {
+  const titles = { wot: 'Tes stats World of Tanks', steam: r.statsTitle ? `Tes stats ${r.statsTitle}` : 'Tes succès Steam', valorant: 'Tes stats Valorant', cod: 'Tes stats Call of Duty' };
+  const title = titles[r.kind];
+
+  if (r.kind === 'cod') {
+    const p = el('p', 'muted small', 'Activision ne permet pas aux applis de lire tes stats. Tu peux les voir sur COD Tracker (profil à mettre en public sur callofduty.com).');
+    const b = btn('ghost', 'external', 'Voir mes stats sur COD Tracker', () => window.api.openUrl(r.url));
+    return [gsHead(title, g, box), p, b];
+  }
+  if (r.setup) {
+    const what = { wot: 'ton pseudo et ton ID d’application Wargaming', steam: 'ta clé API Steam', valorant: 'ton Riot ID et ta clé HenrikDev' }[r.kind];
+    const p = el('p', 'muted small', `Pour voir tes stats ici, ajoute ${what} (gratuit, 2 minutes).`);
+    return [gsHead(title, g, box), p, btn('ghost', 'user', 'Configurer', () => openSettingsAt('comptes-jeu'))];
+  }
+  if (r.error) {
+    const p = el('p', 'muted small', r.error);
+    return [gsHead(title, g, box), p, btn('ghost', 'user', 'Vérifier les réglages', () => openSettingsAt('comptes-jeu'))];
+  }
+
+  if (r.kind === 'wot') {
+    const band = wn8Band(r.wn8 || 0);
+    const who = el('h2', 'gs-name', r.nickname);
+    who.append(el('span', 'gs-server', r.region.toUpperCase()));
+    const sub = el('div', 'meta', `Compte créé en ${new Date(r.createdAt).getFullYear()} · dernière bataille ${ago(r.lastBattle).toLowerCase()}`);
+    const top = el('div', 'gs-top');
+    const id = el('div');
+    id.append(who, sub);
+    top.append(id);
+    if (r.wn8 !== null) {
+      const rating = el('div', 'gs-rating');
+      const v = el('b', null, nf(r.wn8));
+      v.style.color = band[2];
+      const tag = el('span', 'gs-band', band[1]);
+      tag.style.color = band[2];
+      tag.style.background = `color-mix(in srgb, ${band[2]} 16%, transparent)`;
+      rating.append(el('small', null, 'WN8'), v, tag);
+      top.append(rating);
+    }
+    const tiles = el('div', 'gs-tiles six');
+    tiles.append(
+      tile(nf(r.battles), 'batailles'),
+      tile(`${nf(r.winRate, 1)} %`, 'de victoires', r.winRate >= 50 ? 'ok' : 'meh'),
+      tile(nf(r.avgDamage), 'dégâts moyens'),
+      tile(nf(r.avgFrags, 2), 'chars détruits / bataille'),
+      tile(`${nf(r.accuracy)} %`, 'de précision'),
+      tile(`${nf(r.survival)} %`, 'de survie')
+    );
+
+    const cols = el('div', 'gs-cols');
+    const tanks = el('div', 'gs-panel');
+    tanks.append(el('div', 'recap-label', 'Tes chars les plus joués'));
+    for (const t of r.tanks) {
+      const row = el('div', 'tank-row');
+      const ic = el('div', 'tank-ic');
+      if (t.icon) { const im = new Image(); im.src = t.icon; im.alt = ''; ic.append(im); }
+      const main = el('div', 'tank-main');
+      const topl = el('div', 'tank-top');
+      topl.append(el('b', null, `${t.tier ? `${['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'][t.tier]} · ` : ''}${t.name}`), el('span', null, `${nf(t.battles)} batailles`));
+      const bar = el('div', 'tank-bar');
+      const fill = el('div', t.winRate >= 50 ? 'ok' : 'meh');
+      fill.style.width = `${Math.max(4, Math.min(100, (t.winRate - 35) * 3.3))}%`;
+      bar.append(fill);
+      main.append(topl, bar);
+      const side = el('div', 'tank-side');
+      side.append(el('b', t.winRate >= 50 ? 'ok' : 'meh', `${nf(t.winRate, 1)} %`), el('span', null, `${nf(t.avgDamage)} dmg`));
+      row.append(ic, main, side);
+      tanks.append(row);
+    }
+
+    const week = el('div', 'gs-panel');
+    week.append(el('div', 'recap-label', 'Tes 7 derniers jours'));
+    const known = r.week.filter(Boolean);
+    if (!known.length) {
+      week.append(el('p', 'muted small', 'Pulse note tes stats chaque jour : ce graphique se remplira au fil de tes parties.'));
+    } else {
+      const max = Math.max(1, ...known.map(x => x.b));
+      const bars = el('div', 'wot-week');
+      const letters = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+      r.week.forEach((x, i) => {
+        const d = new Date(); d.setDate(d.getDate() - (6 - i));
+        const col = el('div', 'wk');
+        const b = el('div', 'wk-bar');
+        b.style.height = `${x && x.b ? Math.max(8, (x.b / max) * 100) : 3}%`;
+        if (!x) b.classList.add('unknown');
+        b.title = x ? `${x.b} batailles` : 'Pas encore de données';
+        col.append(b, el('span', null, letters[d.getDay()]));
+        bars.append(col);
+      });
+      const tb = known.reduce((s, x) => s + x.b, 0);
+      const tw = known.reduce((s, x) => s + x.w, 0);
+      const td = known.reduce((s, x) => s + x.d, 0);
+      const sum = el('div', 'wot-week-sum');
+      sum.textContent = tb ? `${tb} batailles · ${nf((tw / tb) * 100, 1)} % de victoires · ${nf(td / tb)} dégâts moyens` : 'Aucune bataille ces derniers jours.';
+      week.append(bars, sum);
+      if (tb >= 5) {
+        const diff = (tw / tb) * 100 - r.winRate;
+        week.append(el('div', `wot-trend ${diff >= 0 ? 'ok' : 'meh'}`, `${diff >= 0 ? '▲ +' : '▼ '}${nf(diff, 1)} % de victoires par rapport à ta moyenne`));
+      }
+    }
+    cols.append(tanks, week);
+    const link = el('button', 'linklike small', 'Voir le détail sur Tomato.gg');
+    link.addEventListener('click', () => window.api.openUrl(r.profileUrl));
+    return [gsHead(title, g, box), top, tiles, cols, link];
+  }
+
+  if (r.kind === 'steam') {
+    const parts = [gsHead(title, g, box)];
+    if (r.tiles && r.tiles.length) {
+      const tiles = el('div', 'gs-tiles');
+      for (const [label, value] of r.tiles) tiles.append(tile(value, label));
+      parts.push(tiles);
+    }
+    const a = r.achievements;
+    if (a && a.total) {
+      const pa = el('div', 'gs-panel');
+      const pct = Math.round((a.unlocked / a.total) * 100);
+      const head = el('div', 'ach-head');
+      head.append(el('div', 'recap-label', 'Succès'), el('b', null, `${a.unlocked} / ${a.total} · ${pct} %`));
+      const bar = el('div', 'tprog');
+      const f = el('div');
+      f.style.width = `${pct}%`;
+      bar.append(f);
+      pa.append(head, bar);
+      if (a.recent.length) {
+        const list = el('div', 'ach-list');
+        for (const x of a.recent) {
+          const it = el('div', 'ach');
+          if (x.icon) { const im = new Image(); im.src = x.icon; im.alt = ''; it.append(im); }
+          const t = el('div');
+          t.append(el('b', null, x.name), el('span', null, x.at ? ago(x.at) : ''));
+          it.append(t);
+          it.title = x.desc;
+          list.append(it);
+        }
+        pa.append(el('div', 'recap-label sub', 'Derniers débloqués'), list);
+      }
+      if (a.rarest) pa.append(el('p', 'small rare', `💎 Ton succès le plus rare : ${a.rarest.name} (${nf(a.rarest.rarity, 1)} % des joueurs l’ont)`));
+      if (a.next.length) {
+        pa.append(el('div', 'recap-label sub', 'Les plus faciles à débloquer ensuite'));
+        for (const x of a.next) pa.append(el('div', 'ach-next', `${x.name} · ${nf(x.rarity, 1)} % des joueurs`));
+      }
+      parts.push(pa);
+    } else if (!r.tiles || !r.tiles.length) {
+      parts.push(el('p', 'muted small', 'Ce jeu n’a pas de succès ni de stats publiques sur Steam.'));
+    }
+    return parts;
+  }
+
+  if (r.kind === 'valorant') {
+    const top = el('div', 'gs-top');
+    const id = el('div', 'val-id');
+    if (r.rankIcon) { const im = new Image(); im.src = r.rankIcon; im.alt = ''; im.className = 'val-rank'; id.append(im); }
+    const txt = el('div');
+    txt.append(el('h2', 'gs-name', r.rank), el('div', 'meta', `${r.rr !== null ? `${r.rr} RR · ` : ''}${r.riotId}${r.level ? ` · niveau ${r.level}` : ''}${r.peak ? ` · meilleur rang : ${r.peak}` : ''}`));
+    id.append(txt);
+    top.append(id);
+    const tiles = el('div', 'gs-tiles');
+    if (r.winRate !== null) tiles.append(tile(`${nf(r.winRate)} %`, `de victoires (${r.matches} derniers matchs)`, r.winRate >= 50 ? 'ok' : 'meh'));
+    if (r.kd !== null) tiles.append(tile(nf(r.kd, 2), 'K/D', r.kd >= 1 ? 'ok' : 'meh'));
+    if (r.kda) tiles.append(tile(r.kda, 'K / D / A par match'));
+    if (r.hsPct !== null) tiles.append(tile(`${nf(r.hsPct)} %`, 'de headshots'));
+    const agents = el('div', 'gs-panel');
+    agents.append(el('div', 'recap-label', 'Tes agents (matchs compétitifs récents)'));
+    const al = el('div', 'agents');
+    for (const a of r.agents) {
+      const it = el('div', 'agent');
+      if (a.icon) { const im = new Image(); im.src = a.icon; im.alt = ''; it.append(im); }
+      it.append(el('b', null, a.name), el('span', null, `${a.games} match${a.games > 1 ? 's' : ''}`));
+      al.append(it);
+    }
+    agents.append(r.agents.length ? al : el('p', 'muted small', 'Pas de match compétitif récent.'));
+    const link = el('button', 'linklike small', 'Voir le détail sur Tracker.gg');
+    link.addEventListener('click', () => window.api.openUrl(r.trackerUrl));
+    return [gsHead(title, g, box), top, tiles, agents, link, el('p', 'muted small', 'Stats fournies par HenrikDev (service non officiel).')];
+  }
+  return [];
+}
+
+// =====================================================================
+// Carte de profil à partager
+// =====================================================================
+let cardFormat = 'wide';
+let cardPeriod = 'month';
+let cardTimer = null;
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+async function cardPayload() {
+  const st = await window.api.stats();
+  const daily = st.daily || {};
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  let start;
+  let end = today;
+  let period;
+  if (cardPeriod === 'last') {
+    start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    end = new Date(today.getFullYear(), today.getMonth(), 0);
+    period = capFirst(start.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }));
+  } else if (cardPeriod === 'week') {
+    start = plusDays(today, -6);
+    period = '7 derniers jours';
+  } else {
+    start = new Date(today.getFullYear(), today.getMonth(), 1);
+    period = capFirst(today.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }));
+  }
+
+  const perGame = {};
+  let totalMs = 0;
+  let daysPlayed = 0;
+  let run = 0;
+  let bestStreak = 0;
+  for (let d = new Date(start); d <= end; d = plusDays(d, 1)) {
+    const day = daily[dayKeyOf(d)] || {};
+    let ms = 0;
+    for (const [id, v] of Object.entries(day)) { perGame[id] = (perGame[id] || 0) + v; ms += v; }
+    totalMs += ms;
+    if (ms >= 5 * 60000) { daysPlayed++; run++; bestStreak = Math.max(bestStreak, run); } else run = 0;
+  }
+
+  const ranking = Object.entries(perGame).sort((a, b) => b[1] - a[1]);
+  const top = ranking.slice(0, 3).map(([id, ms]) => {
+    const g = games.find(x => x.id === id) || { name: 'Jeu supprimé' };
+    return { name: g.name, ms, cover: g.cover || null, coverFallback: g.coverFallback || null, hero: g.hero || null };
+  });
+
+  const css = getComputedStyle(document.documentElement);
+  const bySource = {};
+  for (const [id, ms] of ranking) {
+    const g = games.find(x => x.id === id);
+    if (g) bySource[g.source] = (bySource[g.source] || 0) + ms;
+  }
+  const split = Object.entries(bySource).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([src, ms]) => ({
+    label: SOURCE_LABEL[src] || src,
+    pct: totalMs ? (ms / totalMs) * 100 : 0,
+    color: css.getPropertyValue(`--${src}`).trim() || '#8b90a3'
+  }));
+
+  const trophies = trophyProgress(games, st).filter(t => t.unlocked).length;
+  return {
+    format: cardFormat,
+    name: settings.cardName || 'Joueur',
+    avatar: settings.cardAvatar || null,
+    subtitle: `${visible().length} jeux installés`,
+    period,
+    totalMs,
+    daysPlayed,
+    bestStreak,
+    trophies,
+    top,
+    split,
+    bg: top[0] ? (top[0].hero || top[0].cover) : null
+  };
+}
+
+async function renderCardPreview() {
+  const box = $('card-preview');
+  box.classList.add('loading');
+  try {
+    const dataUrl = await window.api.renderCard(await cardPayload());
+    const img = new Image();
+    img.src = dataUrl;
+    img.alt = 'Aperçu de ta carte';
+    box.replaceChildren(img);
+    box.classList.toggle('tall', cardFormat === 'tall');
+  } catch {
+    box.replaceChildren(el('p', 'muted', 'Impossible de créer la carte.'));
+  } finally {
+    box.classList.remove('loading');
+  }
+}
+const queueCard = () => { clearTimeout(cardTimer); cardTimer = setTimeout(renderCardPreview, 250); };
+
+$('open-card').addEventListener('click', () => {
+  $('card-name').value = settings.cardName || '';
+  $('card-avatar-reset').hidden = !settings.cardAvatar;
+  $('cardm').hidden = false;
+  Sound.open();
+  renderCardPreview();
+});
+$('card-format').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-format]');
+  if (!b) return;
+  cardFormat = b.dataset.format;
+  segActive('card-format', 'format', cardFormat);
+  queueCard();
+});
+$('card-period').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-period]');
+  if (!b) return;
+  cardPeriod = b.dataset.period;
+  segActive('card-period', 'period', cardPeriod);
+  queueCard();
+});
+$('card-name').addEventListener('input', (e) => { settings.cardName = e.target.value.trim(); queueCard(); });
+$('card-name').addEventListener('change', (e) => saveSetting('cardName', e.target.value.trim()));
+$('card-avatar').addEventListener('click', async () => {
+  const url = await window.api.pickImage();
+  if (!url) return;
+  await saveSetting('cardAvatar', url);
+  $('card-avatar-reset').hidden = false;
+  queueCard();
+});
+$('card-avatar-reset').addEventListener('click', async () => {
+  await saveSetting('cardAvatar', '');
+  $('card-avatar-reset').hidden = true;
+  queueCard();
+});
+$('card-copy').addEventListener('click', async () => {
+  if (await window.api.copyCard()) { Sound.win(); showToast('Carte copiée ! Colle-la avec Ctrl+V dans Discord.'); }
+});
+$('card-save').addEventListener('click', async () => {
+  const month = new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).replace(/\s+/g, '-');
+  const saved = await window.api.saveCard(`Pulse-${month}.png`);
+  if (saved) showToast('Carte enregistrée');
+});
 
 // =====================================================================
 // Mises à jour automatiques

@@ -13,7 +13,8 @@ Ensuite Pulse se met à jour tout seul.
 
 - Détection automatique des jeux de 11 plateformes (dont Wargaming et Star Citizen)
 - Accueil, bibliothèque, fiche de jeu avec actus Steam
-- Stats (heures par semaine, top 5, séries, calendrier)
+- Stats (heures par semaine, top 5, séries, calendrier) et carte de profil à partager
+- Stats de jeux : World of Tanks (WN8), Dead by Daylight, CS2, succès Steam, Valorant
 - Backlog (En cours / À faire / Fini / Abandonné) avec les durées HowLongToBeat
 - 25 trophées Pulse
 - Roue « À quoi je joue ? »

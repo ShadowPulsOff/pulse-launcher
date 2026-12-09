@@ -116,7 +116,10 @@
             <h1>Tes stats</h1>
             <p class="page-sub">Tes sessions depuis l'installation de Pulse</p>
           </div>
-          <div class="tools"><button id="open-recap" class="ghost"><i data-icon="calendar" data-size="16"></i>Récap de la semaine</button></div>
+          <div class="tools">
+            <button id="open-recap" class="ghost"><i data-icon="calendar" data-size="16"></i>Récap de la semaine</button>
+            <button id="open-card" class="primary"><i data-icon="share" data-size="16"></i>Créer ma carte</button>
+          </div>
         </div>
         <div id="stats-kpis" class="kpis"></div>
         <div class="panels">
@@ -205,6 +208,7 @@
         <button data-cat="effets"><i data-icon="sparkles" data-size="18"></i>Effets</button>
         <button data-cat="sons"><i data-icon="volume" data-size="18"></i>Sons</button>
         <button data-cat="jeu"><i data-icon="gamepad" data-size="18"></i>Pendant le jeu</button>
+        <button data-cat="comptes-jeu"><i data-icon="user" data-size="18"></i>Comptes de jeu</button>
         <button data-cat="comptes"><i data-icon="link" data-size="18"></i>Steam et jaquettes</button>
         <button data-cat="general"><i data-icon="settings" data-size="18"></i>Général</button>
         <div class="set-nav-foot muted small" id="version"></div>
@@ -308,6 +312,57 @@
           <label class="switch-row"><span>Réduire Pulse quand un jeu se lance</span><input type="checkbox" id="set-minimize"></label>
         </section>
 
+        <!-- Comptes de jeu (stats) -->
+        <section class="set-page" data-page="comptes-jeu" hidden>
+          <h2>Comptes de jeu</h2>
+          <p class="help">Pour afficher tes stats dans la fiche des jeux. Remplis seulement ce qui t'intéresse.</p>
+
+          <h3>World of Tanks</h3>
+          <div class="text-row two">
+            <label><span>Pseudo</span><input type="text" id="set-wot-nick" placeholder="Ton pseudo WoT" spellcheck="false"></label>
+            <label><span>Serveur</span>
+              <select id="set-wot-region"><option value="eu">Europe</option><option value="na">Amérique du Nord</option><option value="asia">Asie</option></select>
+            </label>
+          </div>
+          <div class="text-row">
+            <span>ID d'application Wargaming (gratuit)</span>
+            <input type="text" id="set-wg-appid" placeholder="ex. a1b2c3d4e5f6…" spellcheck="false">
+            <div class="help"><ol>
+              <li>Va sur <button class="linklike" data-url="https://developers.wargaming.net/applications/">developers.wargaming.net/applications</button> et connecte-toi avec ton compte Wargaming.</li>
+              <li>Clique sur « Add application », donne-lui un nom (ex. Pulse) et choisis le type <b>Mobile</b>.</li>
+              <li>Copie l'« ID » de l'application et colle-le ci-dessus.</li>
+            </ol></div>
+          </div>
+
+          <h3>Steam (Dead by Daylight, CS2, succès de tous tes jeux)</h3>
+          <div class="text-row">
+            <span>Clé API Steam (gratuite)</span>
+            <input type="text" id="set-steamkey" placeholder="Colle ta clé ici" spellcheck="false">
+            <div class="help"><ol>
+              <li>Va sur <button class="linklike" data-url="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</button> et connecte-toi.</li>
+              <li>Dans « Nom de domaine », écris <b>localhost</b>, accepte les conditions puis copie la clé.</li>
+              <li>Ton profil Steam doit avoir « Détails du jeu » en <b>Public</b> (Confidentialité du profil).</li>
+            </ol></div>
+          </div>
+
+          <h3>Valorant</h3>
+          <div class="text-row two">
+            <label><span>Riot ID</span><input type="text" id="set-val-id" placeholder="Pseudo#TAG" spellcheck="false"></label>
+            <label><span>Région</span>
+              <select id="set-val-region"><option value="eu">Europe</option><option value="na">Amérique du Nord</option><option value="ap">Asie-Pacifique</option><option value="kr">Corée</option><option value="latam">Amérique latine</option><option value="br">Brésil</option></select>
+            </label>
+          </div>
+          <div class="text-row">
+            <span>Clé HenrikDev (gratuite, service non officiel)</span>
+            <input type="text" id="set-henrik-key" placeholder="HDEV-…" spellcheck="false">
+            <div class="help"><ol>
+              <li>Va sur <button class="linklike" data-url="https://api.henrikdev.xyz/dashboard/">api.henrikdev.xyz/dashboard</button> et connecte-toi avec Discord.</li>
+              <li>Crée une clé « Basic », copie-la et colle-la ci-dessus.</li>
+            </ol></div>
+          </div>
+          <p class="help">Call of Duty : Activision ne permet pas de lire les stats, Pulse te met un lien vers COD Tracker dans la fiche du jeu.</p>
+        </section>
+
         <!-- Steam et jaquettes -->
         <section class="set-page" data-page="comptes" hidden>
           <h2>Steam et jaquettes</h2>
@@ -340,6 +395,36 @@
           </div>
           <button id="set-rescan" class="ghost wide">Rescanner tous les jeux</button>
         </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Carte de profil à partager -->
+  <div id="cardm" class="overlay" hidden>
+    <div class="modal card-modal">
+      <button class="close" data-close title="Fermer">✕</button>
+      <h2>Ma carte de profil</h2>
+      <div class="card-tools">
+        <div class="seg" id="card-format">
+          <button data-format="wide" class="active">Large (Discord)</button>
+          <button data-format="tall">Verticale (TikTok, Insta)</button>
+        </div>
+        <div class="seg" id="card-period">
+          <button data-period="month" class="active">Ce mois-ci</button>
+          <button data-period="last">Mois dernier</button>
+          <button data-period="week">7 derniers jours</button>
+        </div>
+      </div>
+      <div class="card-tools">
+        <label class="card-name">Pseudo affiché <input type="text" id="card-name" spellcheck="false" maxlength="24"></label>
+        <button class="ghost" id="card-avatar">Choisir une photo</button>
+        <button class="ghost" id="card-avatar-reset" hidden>Utiliser mon initiale</button>
+      </div>
+      <div class="card-preview" id="card-preview"><p class="muted">Création de ta carte…</p></div>
+      <div class="card-actions">
+        <button class="primary" id="card-copy"><i data-icon="copy" data-size="16"></i>Copier l'image</button>
+        <button class="ghost" id="card-save"><i data-icon="download" data-size="16"></i>Enregistrer</button>
+        <span class="muted small">Après « Copier », fais Ctrl+V dans Discord pour la poster.</span>
       </div>
     </div>
   </div>
