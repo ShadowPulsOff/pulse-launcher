@@ -581,6 +581,12 @@ function openDetails(id) {
   const modal = el('div', 'modal details');
 
   const banner = el('div', 'details-banner');
+  const bannerEdit = el('button', 'banner-edit');
+  bannerEdit.append(icon('landscape', 15), document.createTextNode('Changer le fond'));
+  bannerEdit.addEventListener('click', async () => {
+    if (await window.api.setHero(g.id)) { bgCurrent = null; await refresh(); setBackground(games.find(x => x.id === g.id)); }
+  });
+  banner.append(bannerEdit);
   banner.style.backgroundImage = [g.hero, g.cover].filter(Boolean).map(cssUrl).concat(fallbackGradient(g.name)).join(', ');
 
   const close = el('button', 'close', '✕');
@@ -621,7 +627,8 @@ function openDetails(id) {
   actions.append(
     play,
     favBtn,
-    action('image', 'Jaquette', 'Choisir une image', async () => { await window.api.setCover(g.id); refresh(); }),
+    artButton(g, 'cover'),
+    artButton(g, 'hero'),
     action('pencil', 'Renommer', 'Changer le nom affiché', () => startRename(g, title))
   );
   if (g.source === 'manual') {
@@ -700,6 +707,32 @@ async function fillNews(g, list) {
     item.addEventListener('click', () => window.api.openUrl(n.url));
     return item;
   }));
+}
+
+// Bouton « Jaquette » / « Fond » avec un petit menu (changer / revenir à l'image d'origine)
+function artButton(g, kind) {
+  const isCover = kind === 'cover';
+  const custom = isCover ? g.customCover : g.customHero;
+  const wrap = el('div', 'art-btn');
+  const main = btn('ghost', isCover ? 'image' : 'landscape', isCover ? 'Jaquette' : 'Fond', async () => {
+    const changed = isCover ? await window.api.setCover(g.id) : await window.api.setHero(g.id);
+    if (changed !== false) { bgCurrent = null; await refresh(); if (!isCover) setBackground(games.find(x => x.id === g.id)); }
+  });
+  main.title = isCover ? 'Changer la jaquette (image verticale)' : 'Changer le fond (grande image en haut de la fiche et sur l’accueil)';
+  wrap.append(main);
+  if (custom) {
+    const reset = el('button', 'ghost art-reset');
+    reset.append(icon('refresh', 14));
+    reset.title = isCover ? 'Revenir à la jaquette d’origine' : 'Revenir au fond d’origine';
+    reset.addEventListener('click', async () => {
+      await window.api.resetArt(g.id, kind);
+      bgCurrent = null;
+      showToast(isCover ? 'Jaquette d’origine remise' : 'Fond d’origine remis');
+      await refresh();
+    });
+    wrap.append(reset);
+  }
+  return wrap;
 }
 
 function closeDetails() {

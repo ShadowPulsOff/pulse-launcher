@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('api', {
   hltbRetry: (id) => ipcRenderer.invoke('hltb:retry', id),
   rename: (id, name) => ipcRenderer.invoke('games:rename', id, name),
   setCover: (id) => ipcRenderer.invoke('games:cover', id),
+  setHero: (id) => ipcRenderer.invoke('games:hero', id),
+  resetArt: (id, kind) => ipcRenderer.invoke('games:resetArt', id, kind),
   openFolder: (id) => ipcRenderer.invoke('games:openFolder', id),
   news: (id) => ipcRenderer.invoke('games:news', id),
   openUrl: (url) => ipcRenderer.invoke('open:url', url),

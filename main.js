@@ -52,6 +52,7 @@ function loadData() {
     status: {},     // backlog : { id: 'en-cours' | 'a-faire' | 'fini' | 'abandonne' }
     hltb: {},       // durées HowLongToBeat { id: { main, plus, full, hltbId, name } | null }
     launchOpts: {}, // options de lancement { id: { args, cwd, hideConsole } }
+    heroes: {},     // fonds (bannières) choisis à la main { id: url }
     daily: {},      // { "2026-12-04": { idDuJeu: millisecondes } }
     steamSnap: {},  // dernier temps de jeu Steam connu (pour calculer les sessions)
     flags: {},      // compteurs pour les trophées (lancements, roue, thème...)
@@ -950,6 +951,9 @@ ipcMain.handle('games:list', async (_e, rescan) => {
     if (!g.cover && grid) { g.cover = grid.cover || null; g.hero = grid.hero || g.hero; }
     if (grid && grid.hero && !g.hero) g.hero = grid.hero;
     if (data.covers[g.id]) { g.cover = data.covers[g.id]; g.coverFallback = null; }
+    if (data.heroes[g.id]) g.hero = data.heroes[g.id];
+    g.customCover = !!data.covers[g.id];
+    g.customHero = !!data.heroes[g.id];
     if (!g.cover && !g.icon && g.exe) {
       if (!iconCache.has(g.exe)) {
         let icon = null;
@@ -1300,7 +1304,7 @@ ipcMain.handle('games:remove', (_e, id) => {
   data.manual = data.manual.filter(g => g.id !== id);
   data.favorites = data.favorites.filter(f => f !== id);
   data.hidden = data.hidden.filter(f => f !== id);
-  delete data.covers[id]; delete data.names[id]; delete data.autoCovers[id]; delete data.launchOpts[id];
+  delete data.covers[id]; delete data.names[id]; delete data.autoCovers[id]; delete data.launchOpts[id]; delete data.heroes[id];
   saveData(data);
 });
 
@@ -1467,9 +1471,31 @@ ipcMain.handle('games:cover', async (_e, id) => {
     filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }],
     properties: ['openFile']
   });
-  if (r.canceled || !r.filePaths[0]) return;
+  if (r.canceled || !r.filePaths[0]) return false;
   const data = loadData();
   data.covers[id] = pathToFileURL(r.filePaths[0]).href;
+  saveData(data);
+  return true;
+});
+
+ipcMain.handle('games:hero', async (_e, id) => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Choisis une image de fond (format paysage conseillé, ex. 1920×620)',
+    filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }],
+    properties: ['openFile']
+  });
+  if (r.canceled || !r.filePaths[0]) return false;
+  const data = loadData();
+  data.heroes[id] = pathToFileURL(r.filePaths[0]).href;
+  saveData(data);
+  return true;
+});
+
+// Revenir à l'image d'origine (kind = 'cover' ou 'hero')
+ipcMain.handle('games:resetArt', (_e, id, kind) => {
+  const data = loadData();
+  if (kind === 'cover') delete data.covers[id];
+  if (kind === 'hero') delete data.heroes[id];
   saveData(data);
 });
 
