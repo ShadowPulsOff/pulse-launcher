@@ -624,6 +624,12 @@ function openDetails(id) {
     action('image', 'Jaquette', 'Choisir une image', async () => { await window.api.setCover(g.id); refresh(); }),
     action('pencil', 'Renommer', 'Changer le nom affiché', () => startRename(g, title))
   );
+  if (g.source === 'manual') {
+    actions.append(action('settings', 'Modifier', 'Fichier, dossier, options de lancement', () => { closeDetails(); openGameConfig('edit', g); }));
+  } else if (g.optsSupported) {
+    const ob = action('settings', g.launchOpts ? 'Options de lancement ✓' : 'Options de lancement', 'Ajouter des options au lancement du jeu', () => { closeDetails(); openGameConfig('opts', g); });
+    actions.append(ob);
+  }
   if (g.folder) {
     actions.append(action('folder', 'Dossier', 'Ouvrir le dossier du jeu', async () => {
       const err = await window.api.openFolder(g.id);
@@ -767,14 +773,104 @@ async function rescan() {
 }
 $('rescan').addEventListener('click', rescan);
 
-$('add').addEventListener('click', async () => {
-  const id = await window.api.add();
-  if (id) {
-    showToast('Jeu ajouté !');
-    coversSearched = false;
-    await refresh();
-    openDetails(id);
+// =====================================================================
+// Ajouter un jeu / options de lancement
+// =====================================================================
+let cfgMode = 'add';      // add | edit | opts
+let cfgGame = null;
+let cfgCover = null;
+const SCRIPT_EXT = /\.(bat|cmd|ps1)$/i;
+
+function cfgPreview() {
+  const file = $('cfg-file').value.trim().replace(/^"|"$/g, '');
+  const args = $('cfg-args').value.trim();
+  const cwd = $('cfg-cwd').value.trim().replace(/^"|"$/g, '');
+  const box = $('cfg-cmd');
+  $('cfg-hide-row').hidden = cfgMode === 'opts' ? !(cfgGame && cfgGame.exe && SCRIPT_EXT.test(cfgGame.exe)) : !SCRIPT_EXT.test(file);
+  if (cfgMode === 'opts' && cfgGame && cfgGame.source === 'steam') {
+    box.textContent = args ? `Steam lancera le jeu avec : ${args}` : 'Aucune option : le jeu se lance normalement.';
+    return;
   }
+  const target = cfgMode === 'opts' && cfgGame ? cfgGame.exe : file;
+  if (!target) { box.textContent = ''; return; }
+  let cmd;
+  if (/\.(bat|cmd)$/i.test(target)) cmd = `cmd.exe /c "${target}"${args ? ` ${args}` : ''}`;
+  else if (/\.ps1$/i.test(target)) cmd = `powershell -File "${target}"${args ? ` ${args}` : ''}`;
+  else cmd = `"${target}"${args ? ` ${args}` : ''}`;
+  box.textContent = `Commande lancée : ${cmd}${cwd ? `   ·   dans : ${cwd}` : ''}`;
+}
+
+function openGameConfig(mode, g = null) {
+  cfgMode = mode;
+  cfgGame = g;
+  cfgCover = null;
+  const o = (g && g.launchOpts) || {};
+  $('cfg-title').textContent = mode === 'add' ? 'Ajouter un jeu' : mode === 'edit' ? `Modifier ${g.name}` : `Options de lancement · ${g.name}`;
+  $('cfg-sub').textContent = mode === 'opts'
+    ? (g.source === 'steam' ? 'Comme les « Options de lancement » de Steam (clic droit > Propriétés).' : 'Ces options s’ajoutent au lancement du jeu.')
+    : 'Un programme, un émulateur, un jeu moddé ou un script : Pulse le lance comme tu le configures.';
+  $('cfg-file').value = g && g.exe && mode === 'edit' ? g.exe : '';
+  $('cfg-name').value = g && mode === 'edit' ? g.name : '';
+  $('cfg-cwd').value = o.cwd || '';
+  $('cfg-args').value = o.args || '';
+  $('cfg-hide').checked = !!o.hideConsole;
+  $('cfg-thumb').style.backgroundImage = 'none';
+  $('cfg-file-row').hidden = mode === 'opts';
+  $('cfg-name-row').hidden = mode === 'opts';
+  $('cfg-cover-row').hidden = mode !== 'add';
+  $('cfg-cwd-row').hidden = mode === 'opts' && g.source === 'steam';
+  $('cfg-save').textContent = mode === 'add' ? 'Ajouter' : 'Enregistrer';
+  cfgPreview();
+  $('gamecfg').hidden = false;
+  Sound.open();
+  setTimeout(() => (mode === 'opts' ? $('cfg-args') : $('cfg-file')).focus(), 50);
+}
+
+$('add').addEventListener('click', () => openGameConfig('add'));
+for (const id of ['cfg-file', 'cfg-args', 'cfg-cwd']) $(id).addEventListener('input', cfgPreview);
+$('cfg-file').addEventListener('change', () => {
+  const f = $('cfg-file').value.trim().replace(/^"|"$/g, '');
+  if (f && !$('cfg-name').value.trim()) $('cfg-name').value = f.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  cfgPreview();
+});
+$('cfg-file-btn').addEventListener('click', async () => {
+  const f = await window.api.pickFile();
+  if (!f) return;
+  $('cfg-file').value = f;
+  $('cfg-file').dispatchEvent(new Event('change'));
+});
+$('cfg-cwd-btn').addEventListener('click', async () => {
+  const d = await window.api.pickFolder();
+  if (d) { $('cfg-cwd').value = d; cfgPreview(); }
+});
+$('cfg-cover-btn').addEventListener('click', async () => {
+  const url = await window.api.pickImage();
+  if (url) { cfgCover = url; $('cfg-thumb').style.backgroundImage = cssUrl(url); }
+});
+$('cfg-hide').addEventListener('change', cfgPreview);
+
+$('cfg-save').addEventListener('click', async () => {
+  const opts = { args: $('cfg-args').value, cwd: $('cfg-cwd').value, hideConsole: $('cfg-hide').checked };
+  if (cfgMode === 'opts') {
+    await window.api.setLaunchOpts(cfgGame.id, opts);
+    $('gamecfg').hidden = true;
+    showToast('Options de lancement enregistrées');
+    refresh();
+    return;
+  }
+  const res = await window.api.saveCustom({
+    id: cfgMode === 'edit' ? cfgGame.id : undefined,
+    exe: $('cfg-file').value,
+    name: $('cfg-name').value,
+    cover: cfgCover,
+    ...opts
+  });
+  if (res.error) { showToast(res.error); return; }
+  $('gamecfg').hidden = true;
+  showToast(cfgMode === 'add' ? 'Jeu ajouté !' : 'Jeu modifié');
+  coversSearched = false;
+  await refresh();
+  openDetails(res.id);
 });
 
 window.addEventListener('resize', () => { if (view === 'stats') renderStats(); });
@@ -1370,7 +1466,7 @@ $('unlock').addEventListener('click', () => {
 });
 
 // Fermer les fenêtres (clic à côté, ✕ ou Échap)
-for (const id of ['details', 'settings', 'wheel', 'cardm']) {
+for (const id of ['details', 'settings', 'wheel', 'cardm', 'gamecfg']) {
   $(id).addEventListener('click', (e) => {
     if (e.target.id === id || e.target.hasAttribute('data-close')) {
       if (id === 'details') closeDetails(); else $(id).hidden = true;
@@ -1386,6 +1482,7 @@ document.addEventListener('keydown', (e) => {
     wheelSpinning = false;
     $('recap').hidden = true;
     $('cardm').hidden = true;
+    $('gamecfg').hidden = true;
   }
   if (e.ctrlKey && ['f', 'k'].includes(e.key.toLowerCase())) {
     e.preventDefault();

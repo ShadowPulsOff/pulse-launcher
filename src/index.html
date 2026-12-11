@@ -399,6 +399,63 @@
     </div>
   </div>
 
+  <!-- Ajouter / configurer un jeu -->
+  <div id="gamecfg" class="overlay" hidden>
+    <div class="modal cfg-modal">
+      <button class="close" data-close title="Fermer">✕</button>
+      <h2 id="cfg-title">Ajouter un jeu</h2>
+      <p class="help" id="cfg-sub"></p>
+
+      <div class="cfg-field" id="cfg-file-row">
+        <span>Fichier à lancer</span>
+        <div class="cfg-pick">
+          <input type="text" id="cfg-file" placeholder="ex. C:\Jeux\MonJeu\jeu.exe" spellcheck="false">
+          <button class="ghost" id="cfg-file-btn">Parcourir…</button>
+        </div>
+        <small class="muted">.exe, scripts .bat / .cmd / .ps1, ou raccourcis .lnk / .url</small>
+      </div>
+
+      <div class="cfg-field" id="cfg-name-row">
+        <span>Nom affiché</span>
+        <input type="text" id="cfg-name" placeholder="ex. Mon jeu" spellcheck="false">
+      </div>
+
+      <div class="cfg-field" id="cfg-cwd-row">
+        <span>Démarrer dans <em class="muted">(optionnel)</em></span>
+        <div class="cfg-pick">
+          <input type="text" id="cfg-cwd" placeholder="Par défaut : le dossier du fichier" spellcheck="false">
+          <button class="ghost" id="cfg-cwd-btn">Parcourir…</button>
+        </div>
+      </div>
+
+      <div class="cfg-field" id="cfg-args-row">
+        <span>Options de lancement <em class="muted">(optionnel)</em></span>
+        <input type="text" id="cfg-args" placeholder="ex. -novid -fullscreen" spellcheck="false">
+      </div>
+
+      <label class="switch-row" id="cfg-hide-row">
+        <span>Cacher la fenêtre noire (console) des scripts</span>
+        <input type="checkbox" id="cfg-hide">
+      </label>
+
+      <div class="cfg-field" id="cfg-cover-row">
+        <span>Jaquette <em class="muted">(optionnel)</em></span>
+        <div class="cfg-pick">
+          <div class="cfg-thumb" id="cfg-thumb"></div>
+          <button class="ghost" id="cfg-cover-btn">Choisir une image…</button>
+        </div>
+      </div>
+
+      <div class="cfg-cmd" id="cfg-cmd"></div>
+      <p class="cfg-warn">⚠️ Pulse lance le fichier tel quel : n'ajoute que des programmes et scripts de confiance.</p>
+
+      <div class="cfg-actions">
+        <button class="ghost" data-close>Annuler</button>
+        <button class="primary" id="cfg-save">Ajouter</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Carte de profil à partager -->
   <div id="cardm" class="overlay" hidden>
     <div class="modal card-modal">

@@ -15,6 +15,7 @@ Ensuite Pulse se met à jour tout seul.
 - Accueil, bibliothèque, fiche de jeu avec actus Steam
 - Stats (heures par semaine, top 5, séries, calendrier) et carte de profil à partager
 - Stats de jeux : World of Tanks (WN8), Dead by Daylight, CS2, succès Steam, Valorant
+- Jeux perso avancés (exe, scripts .bat/.cmd/.ps1, dossier « Démarrer dans », options de lancement) et options de lancement pour Steam, GOG, Wargaming, Rockstar
 - Backlog (En cours / À faire / Fini / Abandonné) avec les durées HowLongToBeat
 - 25 trophées Pulse
 - Roue « À quoi je joue ? »

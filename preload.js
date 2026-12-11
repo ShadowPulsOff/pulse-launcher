@@ -4,7 +4,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   list: (rescan) => ipcRenderer.invoke('games:list', rescan),
   findCovers: (items) => ipcRenderer.invoke('games:findCovers', items),
-  add: () => ipcRenderer.invoke('games:add'),
+  pickFile: () => ipcRenderer.invoke('pick:file'),
+  pickFolder: () => ipcRenderer.invoke('pick:folder'),
+  saveCustom: (payload) => ipcRenderer.invoke('games:saveCustom', payload),
+  setLaunchOpts: (id, opts) => ipcRenderer.invoke('games:setLaunchOpts', id, opts),
   remove: (id) => ipcRenderer.invoke('games:remove', id),
   launch: (id, opts) => ipcRenderer.invoke('games:launch', id, opts),
   toggleFavorite: (id) => ipcRenderer.invoke('games:favorite', id),

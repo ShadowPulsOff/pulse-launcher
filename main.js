@@ -51,6 +51,7 @@ function loadData() {
     gridArt: {},    // jaquettes trouvées sur SteamGridDB { id: { cover, hero } | null }
     status: {},     // backlog : { id: 'en-cours' | 'a-faire' | 'fini' | 'abandonne' }
     hltb: {},       // durées HowLongToBeat { id: { main, plus, full, hltbId, name } | null }
+    launchOpts: {}, // options de lancement { id: { args, cwd, hideConsole } }
     daily: {},      // { "2026-12-04": { idDuJeu: millisecondes } }
     steamSnap: {},  // dernier temps de jeu Steam connu (pour calculer les sessions)
     flags: {},      // compteurs pour les trophées (lancements, roue, thème...)
@@ -959,6 +960,8 @@ ipcMain.handle('games:list', async (_e, rescan) => {
     }
     g.favorite = data.favorites.includes(g.id);
     g.status = data.status[g.id] || null;
+    g.launchOpts = data.launchOpts[g.id] || null;
+    g.optsSupported = OPTS_SOURCES.includes(g.source);
     g.statsKind = gameStats.statsKind(g);
     if (g.id in data.hltb) g.hltb = data.hltb[g.id];
     g.hidden = data.hidden.includes(g.id);
@@ -1238,20 +1241,58 @@ ipcMain.handle('titlebar:set', (_e, color, symbolColor) => {
 
 
 // ---------- Gestion des jeux ----------
-ipcMain.handle('games:add', async () => {
+// Plateformes où Pulse peut ajouter des options de lancement
+const OPTS_SOURCES = ['steam', 'manual', 'gog', 'wargaming', 'rockstar'];
+
+ipcMain.handle('pick:file', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Choisis le fichier qui lance le jeu',
-    filters: [{ name: 'Jeux et raccourcis', extensions: ['exe', 'lnk', 'url', 'bat'] }],
+    filters: [
+      { name: 'Jeux, scripts et raccourcis', extensions: ['exe', 'bat', 'cmd', 'ps1', 'lnk', 'url'] },
+      { name: 'Tous les fichiers', extensions: ['*'] }
+    ],
     properties: ['openFile']
   });
-  if (r.canceled || !r.filePaths[0]) return null;
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+});
 
-  const exe = r.filePaths[0];
+ipcMain.handle('pick:folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Dossier « Démarrer dans »', properties: ['openDirectory'] });
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+});
+
+const cleanOpts = (o = {}) => {
+  const out = {};
+  if (o.args && String(o.args).trim()) out.args = String(o.args).trim();
+  if (o.cwd && String(o.cwd).trim()) out.cwd = String(o.cwd).trim().replace(/^"|"$/g, '');
+  if (o.hideConsole) out.hideConsole = true;
+  return Object.keys(out).length ? out : null;
+};
+
+// Ajout ou modification d'un jeu perso
+ipcMain.handle('games:saveCustom', (_e, p) => {
   const data = loadData();
-  const id = `manual-${Date.now()}`;
-  data.manual.push({ id, name: path.basename(exe, path.extname(exe)), exe });
+  const exe = String(p.exe || '').trim().replace(/^"|"$/g, '');
+  if (!exe || !fs.existsSync(exe)) return { error: 'Fichier introuvable.' };
+  const id = p.id || `manual-${Date.now()}`;
+  const name = String(p.name || '').trim() || path.basename(exe, path.extname(exe));
+  const existing = data.manual.find(g => g.id === id);
+  if (existing) { existing.exe = exe; existing.name = name; }
+  else data.manual.push({ id, name, exe });
+  if (existing && data.names[id]) data.names[id] = name;
+  const opts = cleanOpts(p);
+  if (opts) data.launchOpts[id] = opts; else delete data.launchOpts[id];
+  if (p.cover) data.covers[id] = p.cover;
   saveData(data);
-  return id;
+  return { id };
+});
+
+// Options de lancement d'un jeu détecté (Steam, GOG...)
+ipcMain.handle('games:setLaunchOpts', (_e, id, opts) => {
+  const data = loadData();
+  const o = cleanOpts(opts);
+  if (o) data.launchOpts[id] = o; else delete data.launchOpts[id];
+  saveData(data);
 });
 
 ipcMain.handle('games:remove', (_e, id) => {
@@ -1259,7 +1300,7 @@ ipcMain.handle('games:remove', (_e, id) => {
   data.manual = data.manual.filter(g => g.id !== id);
   data.favorites = data.favorites.filter(f => f !== id);
   data.hidden = data.hidden.filter(f => f !== id);
-  delete data.covers[id]; delete data.names[id]; delete data.autoCovers[id];
+  delete data.covers[id]; delete data.names[id]; delete data.autoCovers[id]; delete data.launchOpts[id];
   saveData(data);
 });
 
@@ -1447,6 +1488,41 @@ function runDetached(file, args = [], cwd) {
 
 const splitArgs = (s) => (String(s || '').match(/"[^"]*"|\S+/g) || []).map(a => a.replace(/^"|"$/g, ''));
 
+// Lance n'importe quel fichier avec ses options : .exe, scripts .bat/.cmd/.ps1, raccourcis
+async function runWithOptions(file, opts = {}, extraArgs = '') {
+  const ext = path.extname(file).toLowerCase();
+  const cwd = opts.cwd && fs.existsSync(opts.cwd) ? opts.cwd : path.dirname(file);
+  const argStr = [extraArgs, opts.args].filter(Boolean).join(' ').trim();
+  const hide = !!opts.hideConsole;
+
+  if (ext === '.bat' || ext === '.cmd') {
+    // Même chose que « cmd.exe /c "script.cmd" » dans Steam
+    const child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${file}"${argStr ? ` ${argStr}` : ''}"`], {
+      cwd, detached: true, stdio: 'ignore', windowsHide: hide, windowsVerbatimArguments: true
+    });
+    child.on('error', () => {});
+    child.unref();
+    return null;
+  }
+  if (ext === '.ps1') {
+    const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...(hide ? ['-WindowStyle', 'Hidden'] : []), '-File', file, ...splitArgs(argStr)], {
+      cwd, detached: true, stdio: 'ignore', windowsHide: hide
+    });
+    child.on('error', () => {});
+    child.unref();
+    return null;
+  }
+  if (ext === '.exe') {
+    const child = spawn(file, splitArgs(argStr), { cwd, detached: true, stdio: 'ignore', windowsHide: hide });
+    child.on('error', () => shell.openPath(file)); // ex. jeu qui demande les droits admin
+    child.unref();
+    return null;
+  }
+  // .lnk, .url et le reste : Windows s'en occupe (les options ne s'appliquent pas)
+  const err = await shell.openPath(file);
+  return err || null;
+}
+
 async function launchGame(id, opts = {}) {
   const data = loadData();
   const g = allGames(data).find(x => x.id === id);
@@ -1465,9 +1541,14 @@ async function launchGame(id, opts = {}) {
 
   try {
     switch (g.source) {
-      case 'steam':
-        await shell.openExternal(`steam://rungameid/${g.appid}`);
+      case 'steam': {
+        const o = data.launchOpts[id];
+        // Avec des options : steam://run/<appid>//<options>/ (comme les « Options de lancement » de Steam)
+        await shell.openExternal(o && o.args
+          ? `steam://run/${g.appid}//${encodeURIComponent(o.args)}/`
+          : `steam://rungameid/${g.appid}`);
         return done();
+      }
       case 'epic':
         await shell.openExternal(g.launchUri);
         return done();
@@ -1487,7 +1568,7 @@ async function launchGame(id, opts = {}) {
         // Les jeux Rockstar ont souvent un "PlayXXX.exe" qui passe par le Rockstar Launcher
         let play = null;
         try { play = fs.readdirSync(g.folder).find(f => /^play.*\.exe$/i.test(f)); } catch {}
-        if (play) runDetached(path.join(g.folder, play));
+        if (play) await runWithOptions(path.join(g.folder, play), data.launchOpts[id] || {});
         else if (g.launcher && fs.existsSync(g.launcher)) runDetached(g.launcher, [`-minmodeApp=${g.titleId}`]);
         else return { error: 'Rockstar Games Launcher introuvable.' };
         return done();
@@ -1501,26 +1582,24 @@ async function launchGame(id, opts = {}) {
       }
       case 'wargaming':
         if (!g.exe || !fs.existsSync(g.exe)) return { error: 'Jeu Wargaming introuvable : ouvre-le une fois depuis le Game Center.' };
-        runDetached(g.exe);
+        await runWithOptions(g.exe, data.launchOpts[id] || {});
         return done();
       case 'rsi':
         // Star Citizen demande de passer par le RSI Launcher (connexion au compte)
         if (g.launcher && fs.existsSync(g.launcher)) runDetached(g.launcher);
         else return { error: 'RSI Launcher introuvable : réinstalle-le depuis robertsspaceindustries.com.' };
         return done();
-      case 'gog':
+      case 'gog': {
         if (!fs.existsSync(g.exe)) return { error: 'Le fichier du jeu est introuvable.' };
-        runDetached(g.exe, splitArgs(g.args), g.workDir);
+        const o = data.launchOpts[id] || {};
+        await runWithOptions(g.exe, { ...o, cwd: o.cwd || g.workDir }, g.args || '');
         return done();
+      }
       default: {
         // Jeu ajouté à la main
         if (!fs.existsSync(g.exe)) return { error: 'Le fichier du jeu est introuvable (déplacé ou supprimé ?).' };
-        if (path.extname(g.exe).toLowerCase() !== '.exe') {
-          const err = await shell.openPath(g.exe);
-          if (err) return { error: err };
-        } else {
-          runDetached(g.exe);
-        }
+        const err = await runWithOptions(g.exe, data.launchOpts[id] || {});
+        if (err) return { error: err };
         return done();
       }
     }
